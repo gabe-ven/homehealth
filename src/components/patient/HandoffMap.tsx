@@ -4,8 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { daysBetween, formatShort } from '../../lib/date'
 import { buildHandoffMap, type MapNode, type NodeStatus } from '../../lib/handoffMap'
 import { useAppStore } from '../../store/AppStore'
-import { orgStatuses } from '../../store/selectors'
-import type { Patient } from '../../types'
+import type { Patient, TaskStatus } from '../../types'
 import { StatusDot } from '../ui'
 
 const LABEL_W = 176
@@ -39,7 +38,11 @@ export function HandoffMap({ patient }: { patient: Patient }) {
   }, [])
 
   const data = useMemo(() => buildHandoffMap(state, patient), [state, patient])
-  const laneStatus = useMemo(() => new Map(orgStatuses(state, patient).map((o) => [o.organization.id, o])), [state, patient])
+  // A lane's dot is the worst status of its own nodes, so it can never contradict them.
+  const laneDot = (laneId: string): TaskStatus | 'none' => {
+    const s = data.nodes.filter((n) => n.laneId === laneId).map((n) => n.status)
+    return s.includes('overdue') ? 'overdue' : s.includes('waiting') ? 'due_soon' : s.length ? 'on_track' : 'none'
+  }
 
   const span = Math.max(1, daysBetween(data.start, data.end))
   const plotL = LABEL_W + 16
@@ -64,7 +67,7 @@ export function HandoffMap({ patient }: { patient: Patient }) {
   const counts = data.nodes.reduce((c, n) => ({ ...c, [n.status]: c[n.status] + 1 }), { done: 0, waiting: 0, overdue: 0 })
 
   return (
-    <section aria-label="Handoff map" className="mb-8 rounded-md border bg-white">
+    <section aria-label="Handoff map" className="card mb-8">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
         <div>
           <h2 className="text-sm font-semibold text-navy">Handoff map</h2>
@@ -82,14 +85,15 @@ export function HandoffMap({ patient }: { patient: Patient }) {
           {/* Lanes */}
           {data.lanes.map((lane, i) => {
             const y = TOP + i * LANE_H
-            const s = laneStatus.get(lane.id)
+            const dot = laneDot(lane.id)
+            const count = data.nodes.filter((n) => n.laneId === lane.id && n.status !== 'done').length
             return (
               <g key={lane.id}>
                 {i % 2 === 1 && <rect x={0} y={y} width={width} height={LANE_H} fill="#FAFBFC" />}
                 <line x1={0} x2={width} y1={y + LANE_H} y2={y + LANE_H} stroke="#EEF0F4" />
                 <foreignObject x={12} y={y} width={LABEL_W} height={LANE_H}>
-                  <div className="flex h-full items-center gap-2 text-[13px]" title={s ? `${lane.name}: ${s.open} open, ${s.overdue} overdue` : lane.name}>
-                    <StatusDot status={s?.status ?? 'none'} />
+                  <div className="flex h-full items-center gap-2 text-[13px]" title={`${lane.name}: ${count} not done`}>
+                    <StatusDot status={dot} />
                     <span className="truncate">{lane.name}</span>
                   </div>
                 </foreignObject>
@@ -121,8 +125,7 @@ export function HandoffMap({ patient }: { patient: Patient }) {
             const dx = Math.max(28, Math.abs(b.x - a.x) / 2)
             return (
               <path key={`${l.from}-${l.to}`} d={`M ${a.x} ${a.y} C ${a.x + dx} ${a.y}, ${b.x - dx} ${b.y}, ${b.x} ${b.y}`}
-                fill="none" stroke={l.done ? '#0A2A5E' : '#B8C2D1'} strokeOpacity={l.done ? 0.45 : 1}
-                strokeWidth={1.5} strokeDasharray={l.done ? undefined : '4 4'} className="transition-[stroke] duration-300" />
+                fill="none" stroke="#94A3B8" strokeWidth={1.5} strokeDasharray={l.done ? undefined : '4 4'} />
             )
           })}
 
@@ -152,7 +155,10 @@ export function HandoffMap({ patient }: { patient: Patient }) {
                 <circle r={hover?.id === n.id ? NODE_R + 1.5 : NODE_R} fill={fill} stroke={stroke} strokeWidth={2}
                   style={{ transition: 'fill 300ms, stroke 300ms, r 150ms' }} />
                 {daysBetween(data.end, n.date) > 0 && (
-                  <text x={-10} y={-10} textAnchor="end" className="fill-[#94A3B8] font-mono text-[10px]">→ {formatShort(n.date).replace(/^\w+, /, '')}</text>
+                  <g aria-hidden>
+                    <title>{`Due ${formatShort(n.date)}, past the right edge of the map`}</title>
+                    <path d="M 11 -4 L 16 0 L 11 4" fill="none" stroke="#94A3B8" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
+                  </g>
                 )}
               </g>
             )

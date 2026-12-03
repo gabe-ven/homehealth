@@ -1,12 +1,12 @@
 import { Link } from 'react-router-dom'
 import { Sparkline } from '../components/Sparkline'
 import { AnimatedNumber, Card, PageHeader, StatusDot, TABLE, TD, TH } from '../components/ui'
-import { formatLong, formatShort } from '../lib/date'
+import { formatLong } from '../lib/date'
 import {
   familyAnsweredInTime, FAMILY_REPLY_MINUTES, metricSeries, overdueNow, pct, referralsCompleteFirstTime,
   TASK_CLOSE_BUSINESS_DAYS, tasksClosedInTime, type Ratio,
 } from '../lib/metrics'
-import { isListStale } from '../lib/medReconcile'
+import { HANDOFF_DOT, HANDOFF_LABEL, handoffDots, type HandoffDot } from '../lib/handoffs'
 import { dueLabelOf } from '../lib/status'
 import { useAppStore } from '../store/AppStore'
 import { countByStatus, openTaskRows } from '../store/selectors'
@@ -41,7 +41,7 @@ export function MetricsPage() {
         {ratios.map(({ label, ratio, line, spark }) => {
           const p = pct(ratio)
           return (
-            <section key={label} className="rounded-md border px-5 py-4">
+            <section key={label} className="card px-5 py-4">
               <h2 className="min-h-10 text-sm font-medium text-muted">{label}</h2>
               <p className="mt-2 text-[32px] font-semibold leading-none tracking-tight text-navy">{p === null ? '—' : <AnimatedNumber value={p} suffix="%" />}</p>
               <div className="mt-3"><Sparkline values={spark} days={series.days} max={100} suffix="%" /></div>
@@ -52,7 +52,7 @@ export function MetricsPage() {
             </section>
           )
         })}
-        <section className="rounded-md border px-5 py-4">
+        <section className="card px-5 py-4">
           <h2 className="min-h-10 text-sm font-medium text-muted">Overdue tasks right now</h2>
           <p className={`mt-2 text-[32px] font-semibold leading-none tracking-tight ${overdue ? 'text-bad' : 'text-navy'}`}><AnimatedNumber value={overdue} /></p>
           <div className="mt-3"><Sparkline values={series.overdue} days={series.days} color="#DC2626" /></div>
@@ -91,9 +91,7 @@ export function MetricsPage() {
             <tbody>
               {state.patients.map((p) => {
                 const mine = rows.filter((r) => r.patient.id === p.id)
-                const ref = state.referrals.find((r) => r.patientId === p.id)
-                const list = state.medLists.find((l) => l.patientId === p.id)
-                const meds = state.medications.filter((m) => m.patientId === p.id)
+                const [ref, meds, , home] = handoffDots(state, p)
                 const waiting = state.messages.filter((m) => m.patientId === p.id && m.direction === 'from_family' && !m.answeredAt).length
                 const od = countByStatus(mine).overdue
                 return (
@@ -101,9 +99,9 @@ export function MetricsPage() {
                     <td className={TD}><Link to={`/patients/${p.id}`} className="block truncate font-medium hover:text-accent">{p.name}</Link></td>
                     <td className={`${TD} num`}>{mine.length}</td>
                     <td className={`${TD} num ${od ? 'font-medium text-bad' : 'text-subtle'}`}>{od}</td>
-                    <td className={TD}><div className="truncate" title={ref?.sentAt ? `Sent ${formatShort(ref.sentAt.slice(0, 10))}` : undefined}>{!ref ? '—' : ref.sentAt ? 'Sent' : <span className="text-warn">Not sent</span>}</div></td>
-                    <td className={`${TD} whitespace-nowrap`}>{list && !isListStale(list, meds) ? 'Checked' : <span className="text-warn">Not checked</span>}</td>
-                    <td className={`${TD} whitespace-nowrap num ${waiting ? 'text-warn' : 'text-subtle'}`}>{waiting ? `${waiting} waiting` : '0'}</td>
+                    <td className={TD}><HandoffCell dot={ref} /></td>
+                    <td className={TD}><HandoffCell dot={meds} /></td>
+                    <td className={TD}><span className="inline-flex items-center gap-1.5 whitespace-nowrap" title={home.detail}><StatusDot status={HANDOFF_DOT[home.state]} />{waiting}</span></td>
                   </tr>
                 )
               })}
@@ -112,5 +110,14 @@ export function MetricsPage() {
         </Card>
       </div>
     </>
+  )
+}
+
+/** Same dot and word as the Patients page and the Handoff status card. */
+function HandoffCell({ dot }: { dot: HandoffDot }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap" title={`${dot.label}: ${dot.detail}`}>
+      <StatusDot status={HANDOFF_DOT[dot.state]} />{HANDOFF_LABEL[dot.state]}
+    </span>
   )
 }

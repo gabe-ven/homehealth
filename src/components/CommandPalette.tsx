@@ -1,6 +1,6 @@
 import { Command } from 'cmdk'
 import { AnimatePresence, motion } from 'framer-motion'
-import { CalendarPlus, ChartColumn, CircleCheck, Inbox, RotateCcw, ShieldCheck, Smartphone, User, Users } from 'lucide-react'
+import { Building2, CalendarPlus, ChartColumn, CircleCheck, Inbox, RotateCcw, ShieldCheck, Smartphone, User, Users } from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { verifyChain } from '../lib/hashChain'
@@ -53,6 +53,7 @@ export function CommandPalette({ open, setOpen }: { open: boolean; setOpen: (v: 
                   <Item icon={<Inbox size={15} />} onSelect={run(() => navigate('/'))}>Go to Today</Item>
                   <Item icon={<Users size={15} />} onSelect={run(() => navigate('/patients'))}>Go to Patients</Item>
                   <Item icon={<ChartColumn size={15} />} onSelect={run(() => navigate('/metrics'))}>Go to Metrics</Item>
+                  <Item icon={<Building2 size={15} />} onSelect={run(() => navigate('/partners'))}>Go to Partners</Item>
                 </Group>
 
                 <Group heading="Patients">

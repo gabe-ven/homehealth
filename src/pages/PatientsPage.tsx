@@ -1,7 +1,8 @@
 import { Fragment, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Button, PageHeader, StatusDot, TABLE, TD, TH } from '../components/ui'
-import { handoffDots, type HandoffDot } from '../lib/handoffs'
+import { HandoffMap } from '../components/patient/HandoffMap'
+import { HANDOFF_DOT, HANDOFF_LABEL, handoffDots, type HandoffDot } from '../lib/handoffs'
 import { formatShort } from '../lib/date'
 import { useAppStore, type NewPatientInput } from '../store/AppStore'
 import { matches, useSearch } from '../store/SearchContext'
@@ -14,6 +15,8 @@ export function PatientsPage() {
   const { state } = useAppStore()
   const { query } = useSearch()
   const [adding, setAdding] = useState(false)
+  const [mapId, setMapId] = useState('pt-john')
+  const mapPatient = state.patients.find((x) => x.id === mapId) ?? state.patients[0]
   const rows = openTaskRows(state)
   const patients = state.patients.filter((p) => matches(query, p.name, p.condition, p.caregiver))
 
@@ -27,12 +30,8 @@ export function PatientsPage() {
 
       {adding && <NewPatientForm onCancel={() => setAdding(false)} />}
 
-      <div className="overflow-x-auto rounded-md border">
-        <table className={`${TABLE} table-fixed`}>
-          <colgroup>
-            <col className="w-[17%]" /><col className="w-[180px]" /><col className="w-[20%]" /><col className="w-[15%]" />
-            <col className="w-[18%]" /><col className="w-[90px]" /><col className="w-[100px]" />
-          </colgroup>
+      <div className="overflow-x-auto card">
+        <table className={TABLE}>
           <thead>
             <tr>
               {['Patient', 'Handoffs', 'Condition', 'Discharged', 'Who is home to help', 'Open', 'Overdue'].map((h) => <th key={h} className={th}>{h}</th>)}
@@ -45,17 +44,17 @@ export function PatientsPage() {
               return (
                 <tr key={p.id} className="hover:bg-panel">
                   <td className={td}>
-                    <div className="truncate" title={`${p.name}, ${p.age}`}>
+                    <div className="whitespace-nowrap">
                       <Link to={`/patients/${p.id}`} className="font-medium hover:text-accent">{p.name}</Link>
                       <span className="ml-1.5 text-subtle">{p.age}</span>
                     </div>
                   </td>
                   <td className={td}><HandoffTrack patientId={p.id} dots={handoffDots(state, p)} /></td>
-                  <td className={td}><div className="truncate" title={p.condition}>{p.condition}</div></td>
+                  <td className={`${td} min-w-[180px]`}><div className="line-clamp-2">{p.condition}</div></td>
                   <td className={td}>
-                    <div className="truncate num">{formatShort(p.dischargeDate)} <span className="text-muted">· Day {daysSinceDischarge(p, state.today)}</span></div>
+                    <div className="num whitespace-nowrap">{formatShort(p.dischargeDate)} <span className="text-muted">· Day {daysSinceDischarge(p, state.today)}</span></div>
                   </td>
-                  <td className={td}><div className="truncate text-muted" title={p.caregiver}>{p.caregiver}</div></td>
+                  <td className={`${td} min-w-[160px]`}><div className="line-clamp-2 text-muted">{p.caregiver}</div></td>
                   <td className={`${td} num`}>{mine.length}</td>
                   <td className={`${td} num`}>{overdue > 0 ? <span className="font-medium text-bad">{overdue}</span> : <span className="text-subtle">0</span>}</td>
                 </tr>
@@ -67,11 +66,27 @@ export function PatientsPage() {
       </div>
       <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted">
         <span>Handoffs: Referral → Med list → Equipment → Home</span>
-        <span className="inline-flex items-center gap-1.5"><StatusDot status="on_track" />Done or on track</span>
+        <span className="inline-flex items-center gap-1.5"><StatusDot status="on_track" />Done</span>
         <span className="inline-flex items-center gap-1.5"><StatusDot status="due_soon" />Waiting</span>
-        <span className="inline-flex items-center gap-1.5"><StatusDot status="overdue" />Overdue or at risk</span>
+        <span className="inline-flex items-center gap-1.5"><StatusDot status="overdue" />Overdue</span>
         <span className="inline-flex items-center gap-1.5"><StatusDot status="none" />Nothing yet</span>
       </p>
+
+      {mapPatient && (
+        <div className="mt-8">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h2 className="text-[15px] font-semibold text-navy">Handoff map preview</h2>
+            <label className="flex items-center gap-2 text-sm">
+              <span className="text-muted">Patient</span>
+              <select value={mapPatient.id} onChange={(e) => setMapId(e.target.value)}
+                className="h-8 rounded-md border bg-white px-2 focus:border-accent focus:outline-none">
+                {state.patients.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
+            </label>
+          </div>
+          <HandoffMap patient={mapPatient} />
+        </div>
+      )}
     </>
   )
 }
@@ -79,17 +94,17 @@ export function PatientsPage() {
 /** Four dots joined by a hairline: the patient's handoffs at a glance. Each dot opens its tab. */
 function HandoffTrack({ patientId, dots }: { patientId: string; dots: HandoffDot[] }) {
   return (
-    <div className="flex items-center" aria-label={dots.map((d) => `${d.label}: ${d.detail}`).join('. ')}>
+    <div className="flex items-center" aria-label={dots.map((d) => `${d.label}: ${HANDOFF_LABEL[d.state].toLowerCase()}`).join('. ')}>
       {dots.map((d, i) => (
         <Fragment key={d.key}>
           {i > 0 && <span aria-hidden className="h-px w-5 bg-line-strong" />}
           <Link
             to={`/patients/${patientId}/${d.key}`}
-            title={`${d.label}: ${d.detail}`}
+            title={`${d.label}: ${HANDOFF_LABEL[d.state].toLowerCase()} · ${d.detail}`}
             onClick={(e) => e.stopPropagation()}
             className="grid size-5 place-items-center rounded-full hover:bg-panel"
           >
-            <StatusDot status={d.status} className="size-2.5" />
+            <StatusDot status={HANDOFF_DOT[d.state]} className="size-2.5" />
           </Link>
         </Fragment>
       ))}
@@ -131,7 +146,7 @@ function NewPatientForm({ onCancel }: { onCancel: () => void }) {
   )
 
   return (
-    <form onSubmit={submit} noValidate aria-label="New patient" className="mb-8 overflow-hidden rounded-md border">
+    <form onSubmit={submit} noValidate aria-label="New patient" className="mb-8 overflow-hidden card">
       <header className="border-b px-4 py-3">
         <h2 className="text-sm font-semibold text-navy">New patient</h2>
         <p className="text-sm text-muted">Creates a record with the same tabs, an empty referral and the first two handoff tasks in Today.</p>

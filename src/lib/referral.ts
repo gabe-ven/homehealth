@@ -25,3 +25,14 @@ export function missingPieces(referral: Referral): PieceMeta[] {
 export function isReferralComplete(referral: Referral): boolean {
   return missingPieces(referral).length === 0
 }
+
+/** "Missing: checked med list, who is home to help" — the one wording used everywhere. */
+export function referralMissingText(referral: Referral): string {
+  const m = missingPieces(referral)
+  return m.length ? `Missing: ${m.map((p) => p.label.toLowerCase()).join(', ')}` : 'Complete, ready to send'
+}
+
+/** Title of the open task that tracks an unsent referral. Kept in sync with the record. */
+export function referralTaskTitle(referral: Referral): string {
+  return isReferralComplete(referral) ? 'Send complete referral' : `Referral missing: ${missingPieces(referral).map((p) => p.label.toLowerCase()).join(', ')}`
+}

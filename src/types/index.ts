@@ -176,9 +176,21 @@ export interface AccessLogEntry {
   hash: string | null
 }
 
+/** End-of-day numbers for one app date. "Simulate +1 day" records the day that just ended. */
+export interface DaySnapshot {
+  date: ISODate
+  /** Tasks closed on this date. */
+  tasksClosed: number
+  /** Tasks overdue at the end of this date. */
+  overdue: number
+  /** Family texts answered within 24 hours, as counted at the end of this date. */
+  familyHit: number
+  familyTotal: number
+}
+
 export interface AppState {
   /** Bump when the shape changes so stale localStorage is discarded. */
-  version: 6
+  version: 10
   /** The app's current date. "Simulate +1 day" advances it. */
   today: ISODate
   organizations: Organization[]
@@ -190,4 +202,8 @@ export interface AppState {
   orders: Order[]
   messages: Message[]
   accessLog: AccessLogEntry[]
+  /** Daily history for the dashboard charts, oldest first. Today is computed live. */
+  history: DaySnapshot[]
+  /** Notification keys the concierge has already seen (bell badge = the rest). */
+  seenNotifications: string[]
 }

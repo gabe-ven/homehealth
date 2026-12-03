@@ -26,7 +26,7 @@ export function Layout() {
   return (
     <div className="grid min-h-screen grid-cols-[232px_minmax(0,1fr)]">
       <Sidebar />
-      <div className="min-w-0">
+      <div className={`min-w-0 ${location.pathname === '/' ? 'bg-d-bg' : 'bg-white'}`}>
         <TopBar onOpenPalette={() => setPaletteOpen(true)} />
         <motion.main key={pageKey} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}
           className="mx-auto max-w-[1440px] px-8 pb-20 pt-8">

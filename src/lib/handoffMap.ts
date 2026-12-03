@@ -2,7 +2,7 @@ import type { AppState, ISODate, OrganizationKind, Patient } from '../types'
 import { addDays, daysBetween } from './date'
 import { isListStale, reconcile } from './medReconcile'
 import { stepViews } from './orders'
-import { missingPieces } from './referral'
+import { referralMissingText } from './referral'
 import { taskStatusOf } from './status'
 
 /**
@@ -80,14 +80,13 @@ export function buildHandoffMap(state: AppState, patient: Patient): HandoffMapDa
     const t = taskFor(ref.id)
     const sentDate = ref.sentAt?.slice(0, 10) ?? null
     const node: MapNode = {
-      id: 'referral', laneId: laneOf('home_health'),
+      id: 'referral', laneId: t ? t.organizationId : laneOf('hospital'),
       date: sentDate ?? (t && !t.completedDate ? t.dueDate : addDays(ref.createdDate, 2)),
-      label: sentDate ? 'Referral received complete' : `Referral missing ${missingPieces(ref).map((p) => p.label.toLowerCase()).join(', ')}`,
+      label: sentDate ? 'Referral received complete' : `Referral ${referralMissingText(ref).toLowerCase()}`,
       owner: sentDate ? 'Intake coordinator' : t?.owner ?? 'Hospital case manager',
       due: t?.dueDate ?? null, doneDate: sentDate, status: sentDate ? 'done' : statusOfTask(ref.id), tab: 'referral',
     }
     nodes.push(node)
-    links.push({ from: discharge.id, to: node.id, done: !!sentDate })
   }
 
   // Med list: hospital → pharmacy
@@ -101,14 +100,13 @@ export function buildHandoffMap(state: AppState, patient: Patient): HandoffMapDa
     const double = reconcile(meds).some((g) => g.doubleDoseSources.length > 0)
     const doneDate = checked ? list!.checkedAt.slice(0, 10) : null
     const node: MapNode = {
-      id: 'meds', laneId: laneOf('pharmacy'),
+      id: 'meds', laneId: t ? t.organizationId : laneOf('pharmacy'),
       date: doneDate ?? (t && !t.completedDate ? t.dueDate : addDays(patient.dischargeDate, 5)),
       label: checked ? 'Med list checked' : double ? 'Med list: possible double dose' : 'Med list not checked',
       owner: t?.owner ?? 'Pharmacist', due: t?.dueDate ?? null, doneDate,
-      status: checked ? 'done' : double ? 'overdue' : statusOfTask(relId), tab: 'meds',
+      status: checked ? 'done' : statusOfTask(relId), tab: 'meds',
     }
     nodes.push(node)
-    links.push({ from: discharge.id, to: node.id, done: !!checked })
   }
 
   // Equipment order: a chain across lanes

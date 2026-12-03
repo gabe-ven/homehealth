@@ -1,11 +1,12 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, type ReactNode } from 'react'
 import { createSeedState } from '../data/seed'
 import { addDays, clockTime, formatShort } from '../lib/date'
+import { HISTORY_DAYS, snapshotFor } from '../lib/history'
 import { triageMessage, URGENT_REPLY_HOURS } from '../lib/triage'
 import type { FaxParseResult } from '../lib/faxParser'
 import { pickDose, reconcile } from '../lib/medReconcile'
 import { activeStepIndex, stepDueDates } from '../lib/orders'
-import { isReferralComplete } from '../lib/referral'
+import { isReferralComplete, referralTaskTitle } from '../lib/referral'
 import type { AccessLogEntry, AppState, CheckedMed, Order, ReferralPiece } from '../types'
 import { cryptoAvailable, sealChain, type Seal } from '../lib/hashChain'
 
@@ -32,6 +33,7 @@ type Action =
   | { type: 'escalateTask'; taskId: string }
   | { type: 'sendOrgMessage'; patientId: string; organizationId: string; body: string }
   | { type: 'createPatient'; id: string; input: NewPatientInput }
+  | { type: 'markNotificationsSeen'; keys: string[] }
   | { type: 'advanceDay' }
   | { type: 'reset' }
 
@@ -381,8 +383,19 @@ function reducer(state: AppState, action: Action): AppState {
       }
     }
 
+    case 'markNotificationsSeen': {
+      const seen = new Set(state.seenNotifications)
+      if (action.keys.every((k) => seen.has(k))) return state
+      return { ...state, seenNotifications: [...seen, ...action.keys.filter((k) => !seen.has(k))] }
+    }
+
     case 'advanceDay':
-      return { ...state, today: addDays(state.today, 1) }
+      // Record the day that just ended, then move the app date forward.
+      return {
+        ...state,
+        history: [...state.history.filter((h) => h.date !== state.today), snapshotFor(state, state.today)].slice(-HISTORY_DAYS),
+        today: addDays(state.today, 1),
+      }
 
     case 'reset':
       return createSeedState()
@@ -393,8 +406,23 @@ function reducer(state: AppState, action: Action): AppState {
  * The log is a chain in recording order, so new entries always go at the end.
  * Older reducer cases prepend; this moves any new entries to the end instead.
  */
+/** One source of truth: an unsent referral's open task always names exactly what the record is missing. */
+function syncReferralTasks(state: AppState): AppState {
+  let changed = false
+  const tasks = state.tasks.map((t) => {
+    if (t.completedDate || !t.relatedId) return t
+    const ref = state.referrals.find((r) => r.id === t.relatedId && !r.sentAt)
+    if (!ref) return t
+    const title = referralTaskTitle(ref)
+    if (title === t.title) return t
+    changed = true
+    return { ...t, title }
+  })
+  return changed ? { ...state, tasks } : state
+}
+
 function chainOrdered(state: AppState, action: Action): AppState {
-  const next = reducer(state, action)
+  const next = syncReferralTasks(reducer(state, action))
   if (action.type === 'reset' || next.accessLog === state.accessLog) return next
   const before = new Set(state.accessLog.map((e) => e.id))
   const kept = next.accessLog.filter((e) => before.has(e.id))
@@ -407,7 +435,7 @@ function load(): AppState {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (raw) {
       const parsed = JSON.parse(raw) as AppState
-      if (parsed?.version === 6 && Array.isArray(parsed.tasks)) return parsed
+      if (parsed?.version === 10 && Array.isArray(parsed.tasks)) return parsed
     }
   } catch {
     // Storage blocked or corrupt: fall back to fresh demo data.
@@ -431,6 +459,7 @@ interface Store {
   replyToFamily: (patientId: string, body: string) => void
   logView: (patientId: string, action: string, actor?: string) => void
   tamperLog: (patientId?: string) => void
+  markNotificationsSeen: (keys: string[]) => void
   escalateTask: (taskId: string) => void
   sendOrgMessage: (patientId: string, organizationId: string, body: string) => void
   /** Returns the new patient's id. */
@@ -476,6 +505,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     replyToFamily: (patientId, body) => dispatch({ type: 'replyToFamily', patientId, body }),
     logView: (patientId, action, actor = CURRENT_USER) => dispatch({ type: 'logView', patientId, action, actor }),
     tamperLog: (patientId) => dispatch({ type: 'tamperLog', patientId }),
+    markNotificationsSeen: (keys) => dispatch({ type: 'markNotificationsSeen', keys }),
     escalateTask: (taskId) => dispatch({ type: 'escalateTask', taskId }),
     sendOrgMessage: (patientId, organizationId, body) => dispatch({ type: 'sendOrgMessage', patientId, organizationId, body }),
     createPatient: (input) => {

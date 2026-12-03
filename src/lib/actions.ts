@@ -2,7 +2,7 @@ import type { AppState, Patient, Task, TaskStatus } from '../types'
 import { clockTime, daysBetween } from './date'
 import { reconcile } from './medReconcile'
 import { activeStepIndex } from './orders'
-import { isReferralComplete, missingPieces } from './referral'
+import { isReferralComplete, referralTaskTitle } from './referral'
 import { dueLabelOf, taskStatusOf } from './status'
 
 /**
@@ -74,7 +74,7 @@ export function actionItems(state: AppState, now = clockTime()): ActionItem[] {
       const complete = isReferralComplete(ref)
       items.set(`ref-${ref.id}`, {
         ...base, key: `ref-${ref.id}`,
-        title: complete ? 'Referral complete and ready to send' : `Referral missing ${missingPieces(ref).map((p) => p.label.toLowerCase()).join(', ')}`,
+        title: referralTaskTitle(ref),
         action: complete ? { type: 'sendReferral', referralId: ref.id } : { type: 'openReferral', patientId: patient.id },
         actionLabel: complete ? 'Send referral' : 'Complete referral',
       })

@@ -30,7 +30,7 @@ export function PatientHeader({ patient, onAssist }: { patient: Patient; onAssis
         </Button>
       </div>
 
-      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-md border bg-line lg:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-px overflow-hidden card bg-line lg:grid-cols-4">
         {facts.map(([k, v, mono]) => (
           <div key={k} className="bg-white px-4 py-3">
             <dt className="text-[12px] text-muted">{k}</dt>

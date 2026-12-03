@@ -21,7 +21,7 @@ export function MedsTab({ patient }: { patient: Patient }) {
 
   return (
     <div className="grid gap-6">
-      <section aria-label="Source lists" className="overflow-hidden rounded-md border">
+      <section aria-label="Source lists" className="overflow-hidden card">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
           <div>
             <h2 className="text-sm font-semibold text-navy">Medication lists from {sources.length === 4 ? '3 sources + added' : '3 sources'}</h2>
@@ -110,7 +110,7 @@ function ReconcileResult({ groups, sources, lineCount, onMerge, onClose }: {
   const unmatched = groups.filter((g) => g.match.kind !== 'matched')
 
   return (
-    <section aria-label="Reconciliation" className="overflow-hidden rounded-md border">
+    <section aria-label="Reconciliation" className="overflow-hidden card">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
         <div>
           <h2 className="text-sm font-semibold text-navy">Reconciliation</h2>
@@ -188,7 +188,7 @@ function ReconcileResult({ groups, sources, lineCount, onMerge, onClose }: {
 
 function CheckedList({ list, stale, onReconcile }: { list: CheckedMedList; stale: boolean; onReconcile: () => void }) {
   return (
-    <section aria-label="Checked med list" className="overflow-hidden rounded-md border">
+    <section aria-label="Checked med list" className="overflow-hidden card">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
         <div>
           <h2 className="text-sm font-semibold text-navy">Checked med list</h2>
@@ -243,7 +243,7 @@ function AddMedication({ patientId }: { patientId: string }) {
   }
 
   return (
-    <form onSubmit={submit} aria-label="Add a medication" className="overflow-hidden rounded-md border">
+    <form onSubmit={submit} aria-label="Add a medication" className="overflow-hidden card">
       <header className="border-b px-4 py-3">
         <h2 className="text-sm font-semibold text-navy">Add a medication</h2>
         <p className="text-sm text-muted">Type any name: brand, generic or pharmacy label.</p>
@@ -274,7 +274,7 @@ function AddMedication({ patientId }: { patientId: string }) {
 
 function Dictionary() {
   return (
-    <details className="overflow-hidden rounded-md border">
+    <details className="overflow-hidden card">
       <summary className="cursor-pointer bg-panel px-4 py-2.5 text-sm font-semibold text-navy">
         Name dictionary · {DRUGS.length} drugs
       </summary>

@@ -1,49 +1,58 @@
-import { ChartColumn, Inbox, Smartphone, Users, type LucideIcon } from 'lucide-react'
-import { NavLink } from 'react-router-dom'
+import { ArrowRight, Building2, ChartColumn, Inbox, MessageSquareText, Smartphone, Users, type LucideIcon } from 'lucide-react'
+import { Link, NavLink } from 'react-router-dom'
 import { useAppStore } from '../store/AppStore'
 import { countByStatus, openTaskRows } from '../store/selectors'
+import { Logo } from './Logo'
 import { AnimatedNumber } from './ui'
 
 export function Sidebar() {
   const { state } = useAppStore()
   const overdue = countByStatus(openTaskRows(state)).overdue
+  const urgent = state.messages.filter((m) => m.direction === 'from_family' && m.triage === 'urgent' && !m.answeredAt).length
 
   const items: { to: string; label: string; icon: LucideIcon; end?: boolean; badge?: number }[] = [
     { to: '/', label: 'Today', icon: Inbox, end: true, badge: overdue },
     { to: '/patients', label: 'Patients', icon: Users },
     { to: '/metrics', label: 'Metrics', icon: ChartColumn },
+    { to: '/partners', label: 'Partners', icon: Building2 },
     { to: '/family', label: 'Family App', icon: Smartphone },
   ]
 
   return (
-    <aside className="sticky top-0 flex h-screen flex-col border-r bg-sidebar">
-      <div className="flex h-14 items-center gap-2 px-5">
-        <span aria-hidden className="grid size-6 place-items-center rounded-md bg-navy">
-          <span className="block h-2.5 w-3.5 rounded-sm border-2 border-white border-b-0" />
-        </span>
-        <span className="text-[15px] font-semibold tracking-tight text-navy">CareBridge</span>
+    <aside className="sticky top-0 flex h-screen flex-col border-r border-[#EEF1F6] bg-white">
+      <div className="flex h-16 items-center gap-2.5 px-5">
+        <Logo size={26} />
       </div>
       <nav aria-label="Main" className="mt-2 grid gap-0.5 px-3">
         {items.map(({ to, label, icon: Icon, end, badge }) => (
           <NavLink
             key={to} to={to} end={end}
             className={({ isActive }) =>
-              `relative flex h-8 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors ${
-                isActive ? 'bg-white font-medium text-navy ring-1 ring-line' : 'text-[#475569] hover:bg-black/[0.035] hover:text-ink'
+              `flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors ${
+                isActive ? 'bg-d-blue-soft text-d-blue' : 'text-d-muted hover:bg-d-bg hover:text-d-navy'
               }`}
           >
             {({ isActive }) => (
               <>
-                {isActive && <span aria-hidden className="absolute -left-3 top-1.5 bottom-1.5 w-[3px] rounded-r bg-accent" />}
-                <Icon size={16} strokeWidth={1.75} aria-hidden />
+                <Icon size={18} strokeWidth={isActive ? 2.2 : 1.9} aria-hidden />
                 <span className="flex-1">{label}</span>
-                {!!badge && <AnimatedNumber value={badge} className="num text-[12px] font-medium text-bad" />}
+                {!!badge && <span title="Overdue tasks right now" aria-label={`${badge} overdue tasks`}><AnimatedNumber value={badge} className="num text-[12px] font-semibold text-bad" /></span>}
               </>
             )}
           </NavLink>
         ))}
       </nav>
-      <p className="mt-auto px-5 py-4 text-[12px] text-subtle">UC Davis MGT 120 · Team 6</p>
+      <div className="mt-auto p-4">
+        <div className="rounded-2xl bg-[#14B8A6]/10 p-4">
+          <span className="grid size-9 place-items-center rounded-xl bg-d-teal text-white"><MessageSquareText size={18} aria-hidden /></span>
+          <p className="mt-3 text-sm font-semibold text-d-navy">Family line</p>
+          <p className="text-[13px] text-d-muted">{urgent ? `${urgent} urgent text${urgent > 1 ? 's' : ''} waiting` : 'No urgent texts'}</p>
+          <Link to="/family" className="mt-2 inline-flex items-center gap-1 text-[13px] font-semibold text-[#0F8F82] hover:underline">
+            Open inbox <ArrowRight size={13} aria-hidden />
+          </Link>
+        </div>
+        <p className="mt-3 px-1 text-[11.5px] text-d-muted">UC Davis MGT 120 · Team 6</p>
+      </div>
     </aside>
   )
 }

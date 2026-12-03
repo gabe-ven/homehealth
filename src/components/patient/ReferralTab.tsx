@@ -48,7 +48,7 @@ function ReferralEditor({ referral }: { referral: Referral }) {
 
   return (
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-      <section className="overflow-hidden rounded-md border" aria-label="Referral">
+      <section className="overflow-hidden card" aria-label="Referral">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
           <div>
             <h2 className="text-sm font-semibold text-navy">Home health referral</h2>
@@ -164,7 +164,7 @@ function FaxPanel({ referral, parsed, canImport, onImport }: {
   const foundCount = Object.keys(parsed.found).length
 
   return (
-    <section className="overflow-hidden rounded-md border" aria-label="Faxed referral">
+    <section className="overflow-hidden card" aria-label="Faxed referral">
       <header className="border-b bg-panel px-4 py-3">
         <h2 className="text-sm font-semibold text-navy">Faxed referral</h2>
         <p className="text-sm text-muted">Read with simple text parsing. Found {foundCount} of 4 pieces.</p>

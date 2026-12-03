@@ -70,7 +70,7 @@ export function Card({ title, sub, actions, children, className = '', ...rest }:
   title?: ReactNode; sub?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string
 } & { 'aria-label'?: string }) {
   return (
-    <section className={`overflow-hidden rounded-md border bg-white ${className}`} {...rest}>
+    <section className={`card overflow-hidden ${className}`} {...rest}>
       {title && (
         <header className="flex items-start justify-between gap-4 border-b px-4 py-3">
           <div className="min-w-0">

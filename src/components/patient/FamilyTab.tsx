@@ -28,7 +28,7 @@ export function FamilyTab({ patient }: { patient: Patient }) {
 
   return (
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-      <section aria-label="Family messages" className="overflow-hidden rounded-md border">
+      <section aria-label="Family messages" className="overflow-hidden card">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
           <div>
             <h2 className="text-sm font-semibold text-navy">Messages with {familyName}</h2>
@@ -57,7 +57,7 @@ export function FamilyTab({ patient }: { patient: Patient }) {
         </form>
       </section>
 
-      <section aria-label="Response times" className="overflow-hidden rounded-md border">
+      <section aria-label="Response times" className="overflow-hidden card">
         <header className="border-b px-4 py-3">
           <h2 className="text-sm font-semibold text-navy">Response times</h2>
           <p className="text-sm text-muted">Every family message and how long it waited for a reply</p>

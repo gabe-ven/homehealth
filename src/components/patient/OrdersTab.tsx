@@ -24,7 +24,7 @@ function OrderCard({ order }: { order: Order }) {
   const currentView = active >= 0 ? views[active] : null
 
   return (
-    <section aria-label={`${order.item} order`} className="overflow-hidden rounded-md border">
+    <section aria-label={`${order.item} order`} className="overflow-hidden card">
       <header className="flex items-start justify-between gap-6 border-b px-4 py-3">
         <div className="min-w-0">
           <h2 className="text-sm font-semibold text-navy">{order.item}</h2>

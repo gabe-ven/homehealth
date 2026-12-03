@@ -3,9 +3,12 @@
  * John Smith is a composite patient built from Team 6's 20 interviews.
  */
 import { addDays } from '../lib/date'
+import { seedHistory } from '../lib/history'
+import { pickDose, reconcile } from '../lib/medReconcile'
+import { referralTaskTitle } from '../lib/referral'
 import { triageMessage } from '../lib/triage'
 import type {
-  AccessLogEntry, AppState, Medication, MedicationSource, Message, Order, Organization, Patient, Referral, Task,
+  AccessLogEntry, AppState, CheckedMedList, Medication, MedicationSource, Message, Order, Organization, Patient, Referral, Task,
 } from '../types'
 
 /** The app date a fresh demo starts on. */
@@ -75,6 +78,33 @@ const taskSeeds: TaskSeed[] = [
   ['t-h2', 'pt-dorothy', 'Confirm agency accepted referral', 'org-home-health', 'Intake coordinator', -1, -2, undefined, -1],
   ['t-h3', 'pt-luis', 'Send referral to home health agency', 'org-hospital', 'Hospital case manager', -7, -9, undefined, -8],
   ['t-h4', 'pt-luis', 'Resend referral with med list', 'org-hospital', 'Hospital case manager', -6, -8, undefined, -4],
+  ['t-h5', 'pt-john', 'Confirm discharge plan with his wife', 'org-family-john', CONCIERGE, -7, -9, undefined, -7],
+  ['t-h6', 'pt-luis', 'Verify insurance plan coverage', 'org-insurance', 'Plan reviewer', -8, -10, undefined, -5],
+  ['t-h7', 'pt-dorothy', 'Request discharge summary', 'org-hospital', 'Hospital case manager', -7, -8, undefined, -7],
+  ['t-h8', 'pt-luis', 'Schedule wound care start date', 'org-home-health', 'Intake coordinator', -6, -8, undefined, -6],
+  ['t-h9', 'pt-john', 'Fax wheelchair order to family doctor', 'org-home-health', 'Home health RN', -5, -6, undefined, -5],
+  ['t-h10', 'pt-dorothy', 'Confirm pharmacy home delivery', 'org-pharmacy', 'Pharmacist', -4, -6, undefined, -5],
+  ['t-h11', 'pt-john', 'Collect home safety checklist', 'org-therapy', 'Physical therapist', -4, -5, undefined, -4],
+  ['t-h12', 'pt-luis', 'Order dressing supplies', 'org-equipment', 'Vendor coordinator', -6, -8, undefined, -3],
+  ['t-h13', 'pt-dorothy', 'Book first nurse visit window', 'org-home-health', 'Intake coordinator', -5, -6, undefined, -3],
+  ['t-h14', 'pt-john', 'Confirm physical therapy start date', 'org-therapy', 'Physical therapist', -3, -4, undefined, -3],
+  ['t-h15', 'pt-dorothy', 'Confirm county caregiver intake call', 'org-county', 'County caseworker', -3, -5, undefined, -3],
+  ['t-h16', 'pt-luis', 'Send wound photos to family doctor', 'org-family-doctor', "Doctor's office staff", -4, -6, undefined, -2],
+  ['t-h17', 'pt-dorothy', 'Set up pill organizer with her daughter', 'org-family-dorothy', CONCIERGE, -1, -2, undefined, -1],
+  ['t-h18', 'pt-john', 'Confirm wheelchair measurements', 'org-equipment', 'Vendor coordinator', -1, -4, undefined, -1],
+  // Older closed work (before the 8-day chart window) so partner scorecards have a track record.
+  ['t-p1', 'pt-john', 'Sign home health orders', 'org-family-doctor', "Doctor's office staff", -12, -14, undefined, -8],
+  ['t-p2', 'pt-john', 'Review discharge summary', 'org-family-doctor', "Doctor's office staff", -11, -13, undefined, -9],
+  ['t-p3', 'pt-john', 'Sign therapy plan of care', 'org-family-doctor', "Doctor's office staff", -10, -12, undefined, -10],
+  ['t-p4', 'pt-john', 'Approve home health visits', 'org-insurance', 'Plan reviewer', -10, -13, undefined, -9],
+  ['t-p5', 'pt-john', 'Approve physical therapy visits', 'org-insurance', 'Plan reviewer', -8, -12, undefined, -8],
+  ['t-p6', 'pt-john', 'Send discharge med list to pharmacy', 'org-hospital', 'Hospital case manager', -13, -14, undefined, -13],
+  ['t-p7', 'pt-john', 'Fill new heart pill prescription', 'org-pharmacy', 'Pharmacist', -13, -14, undefined, -12],
+  ['t-p8', 'pt-john', 'Accept referral and assign nurse', 'org-home-health', 'Intake coordinator', -12, -13, undefined, -12],
+  ['t-p9', 'pt-john', 'Deliver shower chair', 'org-equipment', 'Vendor coordinator', -9, -12, undefined, -9],
+  ['t-p10', 'pt-john', 'Physical therapy evaluation', 'org-therapy', 'Physical therapist', -10, -12, undefined, -10],
+  // Luis's med list is waiting on the pharmacist (not overdue).
+  ['t-13', 'pt-luis', 'Reconcile med list', 'org-pharmacy', 'Pharmacist', 2, -1, 'medlist-pt-luis'],
 ]
 const tasks: Task[] = taskSeeds.map(([id, patientId, title, organizationId, owner, due, created, relatedId, completed]) => ({
   id, patientId, title, organizationId, owner, dueDate: d(due), createdDate: d(created),
@@ -88,8 +118,13 @@ const referrals: Referral[] = [
   {
     id: 'ref-john', patientId: 'pt-john', fromOrganizationId: 'org-hospital', toOrganizationId: 'org-home-health',
     createdDate: d(-14), sentAt: null,
-    // Arrives empty: the hospital faxed it. "Import faxed referral" fills what the fax has.
-    pieces: { orderedCare: null, homeboundReason: null, checkedMedList: null, homeHelper: null },
+    // Missing the med list and who is home to help. "Import faxed referral" fills the caregiver line.
+    pieces: {
+      orderedCare: 'Skilled nursing visits and physical therapy at home.',
+      homeboundReason: 'Weakness after stroke; needs help to walk; no wheelchair yet.',
+      checkedMedList: null,
+      homeHelper: null,
+    },
     faxText: null,
     importedPieces: [],
     firstSentComplete: null,
@@ -116,6 +151,9 @@ const referrals: Referral[] = [
     },
   },
 ]
+
+// The referral task's title always names what the record is missing.
+tasks.find((t) => t.id === 't-02')!.title = referralTaskTitle(referrals[0])
 
 const faxDate = (() => {
   const [y, m, day] = d(-14).split('-')
@@ -190,6 +228,16 @@ const medications: Medication[] = Object.entries(medSeeds).flatMap(([patientId, 
 
 // Due dates: Nov 26 order + 2 days (agency) + 3 (doctor) + 11 (insurance) + 30 (vendor).
 // The doctor's signature was due Dec 1, so it starts 6 days overdue.
+// Dorothy's med list was already reconciled and checked.
+const dorothyMeds = medications.filter((m) => m.patientId === 'pt-dorothy')
+const medLists: CheckedMedList[] = [{
+  patientId: 'pt-dorothy', checkedAt: `${d(-2)}T15:00`, checkedBy: `${CONCIERGE} (Concierge)`,
+  items: reconcile(dorothyMeds).map((g, i) => ({
+    id: `cm-dorothy-${i + 1}`, standardName: g.match.kind === 'matched' ? g.match.drug.standardName : null, dose: pickDose(g.entries),
+    namesAsWritten: [...new Set(g.entries.map((e) => e.nameAsWritten))], medicationIds: g.entries.map((e) => e.id), mergedDoubleDose: false,
+  })),
+}]
+
 const orders: Order[] = [
   {
     id: 'ord-john-wheelchair', patientId: 'pt-john', item: 'Fitted wheelchair', orderDate: d(-11),
@@ -214,6 +262,9 @@ const msgSeeds: MsgSeed[] = [
   ['msg-4', 'pt-john', 'concierge', CONCIERGE, 'Yes. The physical therapist will come Thursday at 10 AM.', `${d(-3)}T10:22`, undefined, ['msg-3']],
   // Unanswered urgent message: drives task t-04.
   ['msg-5', 'pt-john', 'family', "John's wife", 'He seems dizzy since this morning.', `${d(0)}T07:58`],
+  // Answered after more than 24 hours: a miss on the 24-hour metric.
+  ['msg-7', 'pt-john', 'family', "John's wife", 'Question: when does his physical therapy start?', `${d(-5)}T21:30`, `${d(-4)}T23:45`],
+  ['msg-8', 'pt-john', 'concierge', CONCIERGE, 'Sorry for the wait. Physical therapy starts Thursday at 10 AM.', `${d(-4)}T23:45`, undefined, ['msg-7']],
   ['msg-6', 'pt-dorothy', 'family', "Dorothy's daughter", 'Question about her appointment next week. Who is driving her?', `${d(-1)}T20:10`],
 ]
 const messages: Message[] = msgSeeds.map(([id, patientId, from, author, body, sentAt, answeredAt, replyTo]) => {
@@ -241,9 +292,13 @@ const accessLog: AccessLogEntry[] = logSeeds.map(([id, patientId, at, actor, act
 
 export function createSeedState(): AppState {
   // structuredClone so a reset never shares objects with the previous state.
-  return structuredClone({
-    version: 6,
+  const state: AppState = structuredClone({
+    version: 10,
     today: DEMO_START,
-    organizations, patients, tasks, referrals, medications, medLists: [], orders, messages, accessLog,
+    organizations, patients, tasks, referrals, medications, medLists, orders, messages, accessLog,
+    history: [], seenNotifications: [],
   })
+  // The week before the demo starts, rebuilt from the seed data so the charts open with history.
+  state.history = seedHistory(state)
+  return state
 }
