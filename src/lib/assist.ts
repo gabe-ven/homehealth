@@ -1,4 +1,5 @@
 import type { AppState, Patient } from '../types'
+import { conciergeFor } from './permissions'
 import { actionItems, familyReplyText, type ActionItem } from './actions'
 import { daysBetween, formatShort, plural } from './date'
 import { isListStale, reconcile } from './medReconcile'
@@ -9,7 +10,6 @@ import { isReferralComplete, missingPieces } from './referral'
  * Assist (demo): rule-based text built only from the record. No AI service is called.
  */
 
-const CONCIERGE_PHONE = '(555) 010-0123'
 
 export function caseSummary(state: AppState, patient: Patient): string[] {
   const first = patient.name.split(' ')[0]
@@ -58,7 +58,8 @@ export function nextStep(state: AppState, patient: Patient): ActionItem | null {
 export function draftFor(state: AppState, patient: Patient, item: ActionItem): Draft {
   const first = patient.name.split(' ')[0]
   const orgName = (id: string) => state.organizations.find((o) => o.id === id)?.name ?? 'your office'
-  const sign = `Thank you,\nMaria Lopez, CareBridge care concierge · ${CONCIERGE_PHONE}`
+  const cc = conciergeFor(patient)
+  const sign = `Thank you,\n${cc.person}, CareBridge care concierge · ${cc.phone}`
   const discharged = formatShort(patient.dischargeDate)
 
   switch (item.action.type) {

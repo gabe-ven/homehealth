@@ -73,7 +73,8 @@ export function AccessLogTab({ patient }: { patient: Patient }) {
               )}
               <motion.div
                 layout="position"
-                className={`relative rounded-md border bg-white px-4 py-3 transition-colors duration-200 ${
+                className={`relative rounded-md border px-4 py-3 transition-colors duration-200 ${
+                  e.kind === 'emergency' ? 'border-l-4 border-bad/40 border-l-bad bg-[#FEF5F5]' : 'bg-white'} ${
                   s === 'ok' ? 'border-ok/40' : s === 'bad' ? 'border-bad/50 bg-[#FEF5F5]' : ''}`}
               >
                 {s === 'bad' && i === firstBadBlock && (
@@ -86,6 +87,7 @@ export function AccessLogTab({ patient }: { patient: Patient }) {
                     <p className="truncate text-sm" title={`${e.action} · ${e.reason}`}>
                       <span className="font-medium">{e.actor}</span> <span className="text-muted">·</span> {e.action}
                     </p>
+                    {e.kind === 'emergency' && <p className="text-[12px] text-bad">{e.reason}</p>}
                     <p className="flex flex-wrap items-center gap-x-3 text-[12px] text-muted">
                       <span className="num">{formatShort(e.at.slice(0, 10))} · {formatTime(e.at.slice(11))}</span>
                       <span className="mono" title={`hash ${e.hash ?? 'pending'}\nprev ${e.prevHash ?? 'pending'}`}>
@@ -93,7 +95,7 @@ export function AccessLogTab({ patient }: { patient: Patient }) {
                       </span>
                     </p>
                   </div>
-                  <Tag tone={e.kind === 'view' ? 'gray' : 'navy'}>{e.kind === 'view' ? 'View' : 'Change'}</Tag>
+                  <Tag tone={e.kind === 'view' ? 'gray' : e.kind === 'emergency' ? 'bad' : 'navy'}>{e.kind === 'view' ? 'View' : e.kind === 'emergency' ? 'Emergency access' : 'Change'}</Tag>
                 </div>
               </motion.div>
             </li>

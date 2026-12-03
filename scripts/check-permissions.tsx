@@ -19,14 +19,21 @@ import type { AppState, RoleId } from '../src/types'
 const BUTTONS: Record<Exclude<ActionId, 'manageWorkspace'>, string[]> = {
   editReferral: ['Import faxed referral', 'Send to agency', 'Sent', 'Fax imported', 'Insert med list from hospital record', 'Insert checked med list'],
   markMedsChecked: ['Mark med list checked'],
-  confirmMeds: ['Confirm', 'Flag conflict', 'Confirm all'],
-  completeAgencyTasks: ['Complete'],
+  verifyMeds: ['Verified', 'Mismatch'],
+  confirmMeds: ['Confirm', 'Flag conflict', 'Confirm med list'],
+  completeOwnTasks: ['Mark done', 'Confirm fit', 'Mark sent', 'Mark resolved'],
   markFirstVisit: ['Mark first visit complete'],
   signOrders: ['Sign order', 'Decline'],
-  updateDelivery: ['Confirm delivery'],
+  resolveDuplicates: ['Resolve duplicate'],
+  updateDelivery: ['Mark fitting scheduled', 'Mark out for delivery', 'Mark delivered'],
   decideApprovals: ['Approve', 'Deny'],
-  textConcierge: ['Send'],
+  requestDocuments: ['Request missing document'],
+  answerInfoRequests: ['Answer info request', 'Answer'],
+  requestInfo: ['Request info from hospital'],
+  confirmHome: ["Confirm I'll be home"],
+  textConcierge: ['Send', 'Message concierge'],
   messageConcierge: ['Message concierge'],
+  flagProblem: ['Flag a problem'],
 }
 /** Section titles as they render, to spot a section that isn't granted. */
 const h2 = (t: string) => new RegExp(`<h2[^>]*>${t}</h2>`)
@@ -34,7 +41,7 @@ const TITLES: Record<string, RegExp> = {
   discharge: h2('Discharge info'), referral: h2('Home health referral'), meds: h2('Med list'), orders: h2('Orders'),
   signatures: h2('Orders to sign'), agencyTasks: h2('Agency tasks'), visits: h2('(Visits|Upcoming visits)'),
   equipment: h2('Equipment orders'), approvals: h2('Approval requests'), careTeam: h2('Care team'), messages: h2('(Messages|Text the concierge)'),
-  whoLooked: h2('Who looked at [^<]+'),
+  whoLooked: h2('Who looked at [^<]+'), infoRequests: h2('Questions (to the hospital|from the agency)'),
 }
 const DRUGS = /metoprolol|atorvastatin|clopidogrel|lisinopril|furosemide|metformin|toprol|lipitor|plavix|zestril|lasix|glucophage|apixaban/i
 /** What must never reach a role, beyond what its sections imply. */
@@ -92,7 +99,9 @@ for (const role of ROLES.filter((r) => r.id !== 'concierge')) {
     if (extra.length) fail(`${p.name}: buttons outside its actions: ${[...new Set(extra)].join(', ')}`)
 
     const fields = (html.match(/<textarea/g) ?? []).length + (html.match(/<input(?![^>]*type="radio")/g) ?? []).length
-    if (fields && !canDo(role.id, 'editReferral') && !canDo(role.id, 'textConcierge')) fail(`${p.name}: ${fields} editable field(s) rendered`)
+    // Only actions that take typed input may put a field on the page before anything is clicked.
+    const typing = (['editReferral', 'textConcierge', 'markFirstVisit', 'updateDelivery'] as ActionId[]).some((a) => canDo(role.id, a))
+    if (fields && !typing) fail(`${p.name}: ${fields} editable field(s) rendered`)
     if (/<select/.test(html) && !canDo(role.id, 'updateDelivery')) fail(`${p.name}: a select rendered`)
 
     for (const re of FORBIDDEN[role.id] ?? []) {
@@ -119,6 +128,22 @@ const STORE_CASES: [RoleId, Action, boolean][] = [
   ['family_member', { type: 'setCareAccess', patientId: 'pt-john', organizationId: 'org-pharmacy', active: false }, false],
   ['equipment_vendor', { type: 'messageConcierge', patientId: 'pt-john', body: 'hi' }, true],
   ['family_member', { type: 'messageConcierge', patientId: 'pt-john', body: 'hi' }, false],
+  ['family_member', { type: 'flagProblem', patientId: 'pt-john', note: 'hi' }, true],
+  ['hospital_cm', { type: 'completeTask', taskId: 't-08' }, true],
+  ['hospital_cm', { type: 'answerInfoRequest', requestId: 'ir-luis-1', answer: 'x' }, true],
+  ['home_health_nurse', { type: 'answerInfoRequest', requestId: 'ir-luis-1', answer: 'x' }, false],
+  ['home_health_nurse', { type: 'requestInfo', patientId: 'pt-john', items: ['Discharge summary'], note: '' }, true],
+  ['family_doctor', { type: 'requestInfo', patientId: 'pt-john', items: ['Discharge summary'], note: '' }, false],
+  ['home_health_nurse', { type: 'checkMed', patientId: 'pt-john', groupKey: 'x', title: 'x', status: 'verified', note: '' }, true],
+  ['home_health_nurse', { type: 'checkMed', patientId: 'pt-john', groupKey: 'x', title: 'x', status: 'confirmed', note: '' }, false],
+  ['pharmacist', { type: 'checkMed', patientId: 'pt-john', groupKey: 'x', title: 'x', status: 'verified', note: '' }, false],
+  ['pharmacist', { type: 'confirmMedList', patientId: 'pt-john' }, true],
+  ['family_doctor', { type: 'resolveDuplicate', patientId: 'pt-john', groupKey: 'x', medicationId: 'x', dose: 'x' }, true],
+  ['pharmacist', { type: 'resolveDuplicate', patientId: 'pt-john', groupKey: 'x', medicationId: 'x', dose: 'x' }, false],
+  ['insurance_reviewer', { type: 'requestDocument', approvalId: 'apr-luis-wound', name: 'Discharge summary', organizationId: 'org-hospital' }, true],
+  ['equipment_vendor', { type: 'requestDocument', approvalId: 'apr-luis-wound', name: 'Discharge summary', organizationId: 'org-hospital' }, false],
+  ['family_member', { type: 'confirmHome', visitId: 'v-1' }, true],
+  ['home_health_nurse', { type: 'confirmHome', visitId: 'v-1' }, false],
 ]
 for (const [role, action, expected] of STORE_CASES) {
   const got = allowed({ ...createSeedState(), currentRole: role }, action)

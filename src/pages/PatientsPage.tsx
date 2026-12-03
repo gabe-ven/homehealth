@@ -1,4 +1,6 @@
+import { Lock } from 'lucide-react'
 import { Fragment, useState, type FormEvent } from 'react'
+import { conciergeById } from '../lib/permissions'
 import { Link, useNavigate } from 'react-router-dom'
 import { Button, PageHeader, StatusDot, TABLE, TD, TH } from '../components/ui'
 import { HandoffMap } from '../components/patient/HandoffMap'
@@ -12,8 +14,10 @@ const th = TH
 const td = TD
 
 export function PatientsPage() {
-  const { state } = useAppStore()
+  const { state, fullState } = useAppStore()
   const { query } = useSearch()
+  // A search can find a patient on someone else's caseload; it opens to "Not on your caseload".
+  const others = query.trim() ? fullState.patients.filter((p) => !state.patients.some((x) => x.id === p.id) && matches(query, p.name, p.cbId)) : []
   const [adding, setAdding] = useState(false)
   const [mapId, setMapId] = useState('pt-john')
   const mapPatient = state.patients.find((x) => x.id === mapId) ?? state.patients[0]
@@ -24,11 +28,20 @@ export function PatientsPage() {
     <>
       <PageHeader
         title="Patients"
-        meta={`${state.patients.length} patients assigned to Maria Lopez`}
+        meta={`${state.patients.length} ${state.patients.length === 1 ? 'patient' : 'patients'} on ${conciergeById(state.conciergeId).person}'s caseload`}
         actions={!adding && <Button variant="primary" onClick={() => setAdding(true)}>New patient</Button>}
       />
 
       {adding && <NewPatientForm onCancel={() => setAdding(false)} />}
+
+      {others.map((p) => (
+        <div key={p.id} className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-white px-4 py-3 text-sm">
+          <Lock size={15} className="text-muted" aria-hidden />
+          <span><b className="font-medium">{p.name}</b> <span className="mono text-xs text-muted">{p.cbId}</span></span>
+          <span className="text-muted">Not on your caseload · unassigned</span>
+          <Link to={`/patients/${p.id}`} className="ml-auto font-medium text-bad hover:underline">Emergency access…</Link>
+        </div>
+      ))}
 
       <div className="overflow-x-auto card">
         <table className={TABLE}>

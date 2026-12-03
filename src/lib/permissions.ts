@@ -42,6 +42,30 @@ export const ROLES: Role[] = [
 export const roleById = (id: RoleId): Role => ROLES.find((r) => r.id === id)!
 
 /**
+ * CareBridge concierges. A concierge sees only the patients on their own caseload (Patient.conciergeName).
+ * Maria Lopez is the only one. A patient not yet assigned belongs to CareBridge intake: outside her caseload,
+ * reachable only with emergency access. Made-up people. The supervisor reviews every emergency access.
+ */
+export interface Concierge { id: string; person: string; email: string; phone: string }
+export const CONCIERGES: Concierge[] = [
+  { id: 'c-maria', person: 'Maria Lopez', email: 'maria.lopez@carebridge.example', phone: '(555) 010-0123' },
+]
+/** Who answers for an unassigned patient. Not a sign-in. */
+export const INTAKE: Concierge = { id: 'c-intake', person: 'CareBridge intake', email: '', phone: '(555) 010-0100' }
+export const SUPERVISOR = 'Renee Alvarez (Concierge supervisor)'
+export const conciergeById = (id: string): Concierge => CONCIERGES.find((c) => c.id === id) ?? CONCIERGES[0]
+/** The concierge assigned to a patient (Patient.conciergeName). */
+export const conciergeFor = (p: { conciergeName: string }): Concierge => CONCIERGES.find((c) => c.person === p.conciergeName) ?? INTAKE
+/** Tasks a concierge owns are their own follow-ups: partners never close them. */
+export const isConciergeOwner = (owner: string) => owner === INTAKE.person || CONCIERGES.some((c) => c.person === owner)
+/** The concierge who owns this sign-in email, if any. Concierges sign in with their exact address. */
+export const conciergeForEmail = (email: string): Concierge | null => CONCIERGES.find((c) => c.email === email.trim().toLowerCase()) ?? null
+/** Emergency access lasts this long. */
+export const EMERGENCY_MINUTES = 60
+/** Signed-in sessions end after this long without activity (not in demo mode), with a warning 1 minute before. */
+export const IDLE_MINUTES = 15
+
+/**
  * Which role a sign-in gets: the verified organization's email domain decides it, never the user.
  * Family members are invited one by one, so only their exact invited address works.
  */
@@ -49,22 +73,25 @@ export function roleForEmail(email: string): Role | null {
   const e = email.trim().toLowerCase()
   const domain = e.split('@')[1]
   if (!domain) return null
-  return ROLES.find((r) => (r.needsConsent ? r.email === e : r.email.split('@')[1] === domain)) ?? null
+  // Concierges and family members are individual accounts: only their exact address works.
+  if (conciergeForEmail(e)) return roleById('concierge')
+  return ROLES.find((r) => r.id !== 'concierge' && (r.needsConsent ? r.email === e : r.email.split('@')[1] === domain)) ?? null
 }
 
 /** How the role appears in the access log: person, role and organization. */
-export function actorFor(id: RoleId): string {
+export function actorFor(id: RoleId, conciergeId = 'c-maria'): string {
   const r = roleById(id)
-  return id === 'concierge' ? `${r.person} (Concierge)` : `${r.person} (${r.label}, ${r.orgName})`
+  return id === 'concierge' ? `${conciergeById(conciergeId).person} (Concierge)` : `${r.person} (${r.label}, ${r.orgName})`
 }
 
 export type SectionId =
   | 'discharge' | 'referral' | 'meds' | 'orders' | 'signatures' | 'agencyTasks' | 'visits' | 'equipment'
-  | 'approvals' | 'careTeam' | 'messages' | 'whoLooked'
+  | 'approvals' | 'careTeam' | 'messages' | 'whoLooked' | 'infoRequests'
 
 export const SECTIONS: { id: SectionId; label: string }[] = [
   { id: 'discharge', label: 'Discharge info' },
   { id: 'referral', label: 'Referral' },
+  { id: 'infoRequests', label: 'Questions to the hospital' },
   { id: 'meds', label: 'Med list' },
   { id: 'orders', label: 'Orders' },
   { id: 'signatures', label: 'Orders needing signature' },
@@ -84,8 +111,11 @@ export const sectionLabel = (id: SectionId) => SECTIONS.find((s) => s.id === id)
  * one of its sections grants the action. The concierge can do all of them, plus the rest of the workspace.
  */
 export type ActionId =
-  | 'editReferral' | 'markMedsChecked' | 'confirmMeds' | 'completeAgencyTasks' | 'markFirstVisit'
+  | 'editReferral' | 'markMedsChecked' | 'confirmMeds' | 'completeOwnTasks' | 'markFirstVisit'
   | 'signOrders' | 'updateDelivery' | 'decideApprovals' | 'textConcierge'
+  | 'answerInfoRequests' | 'requestInfo' | 'verifyMeds' | 'resolveDuplicates' | 'requestDocuments' | 'confirmHome'
+  /** A short note that becomes an urgent task for the concierge. */
+  | 'flagProblem'
   /** Send the concierge a note about this patient; it lands in her Today as a task. */
   | 'messageConcierge'
   /** Concierge only: escalate, move orders, edit meds, IDs, access, replies. */
@@ -94,8 +124,15 @@ export type ActionId =
 export const ACTION_LABEL: Record<ActionId, string> = {
   editReferral: 'Fill, import fax, send',
   markMedsChecked: 'Mark checked',
-  confirmMeds: 'Confirm each med, flag a conflict',
-  completeAgencyTasks: 'Complete',
+  confirmMeds: 'Confirm med list, flag a conflict',
+  completeOwnTasks: "Close own organization's tasks",
+  answerInfoRequests: 'Answer info requests',
+  requestInfo: 'Request info from hospital',
+  verifyMeds: 'Verified / Mismatch per drug',
+  resolveDuplicates: 'Resolve a duplicate',
+  requestDocuments: 'Request a missing document',
+  confirmHome: "Confirm I'll be home",
+  flagProblem: 'Flag a problem',
   markFirstVisit: 'Mark first visit complete',
   signOrders: 'Sign / Decline with reason',
   updateDelivery: 'Update status, confirm delivery',
@@ -115,16 +152,18 @@ export const PERMISSIONS: Record<RoleId, Partial<Record<SectionId, Grant>>> = {
   hospital_cm: {
     discharge: { level: 'read' },
     referral: { level: 'edit', actions: ['editReferral'] },
+    infoRequests: { level: 'act', actions: ['answerInfoRequests'] },
   },
   home_health_nurse: {
     referral: { level: 'read' },
-    meds: { level: 'act', actions: ['markMedsChecked'] },
+    infoRequests: { level: 'act', actions: ['requestInfo'] },
+    meds: { level: 'act', actions: ['markMedsChecked', 'verifyMeds'] },
     orders: { level: 'read' },
-    agencyTasks: { level: 'act', actions: ['completeAgencyTasks'] },
+    agencyTasks: { level: 'act', actions: ['completeOwnTasks'] },
     visits: { level: 'act', actions: ['markFirstVisit'] },
   },
   family_doctor: {
-    meds: { level: 'read' },
+    meds: { level: 'act', actions: ['resolveDuplicates'] },
     signatures: { level: 'act', actions: ['signOrders'] },
   },
   pharmacist: {
@@ -135,20 +174,25 @@ export const PERMISSIONS: Record<RoleId, Partial<Record<SectionId, Grant>>> = {
     equipment: { level: 'act', actions: ['updateDelivery'] },
   },
   insurance_reviewer: {
-    approvals: { level: 'act', actions: ['decideApprovals'] },
+    approvals: { level: 'act', actions: ['decideApprovals', 'requestDocuments'] },
   },
   family_member: {
     careTeam: { level: 'read' },
-    visits: { level: 'read' },
+    visits: { level: 'act', actions: ['confirmHome'] },
     messages: { level: 'act', actions: ['textConcierge'] },
     whoLooked: { level: 'read' },
   },
 }
 
-/** Actions a role has on the whole record, not tied to one section. The family texts instead. */
-export const RECORD_ACTIONS: Partial<Record<RoleId, ActionId[]>> = Object.fromEntries(
-  (['hospital_cm', 'home_health_nurse', 'family_doctor', 'pharmacist', 'equipment_vendor', 'insurance_reviewer'] as RoleId[]).map((r) => [r, ['messageConcierge']]),
-)
+/**
+ * Actions a role has on the whole record, not tied to one section. Every partner can message the concierge,
+ * flag a problem, and close tasks assigned to its own organization. The family texts instead of messaging.
+ */
+const PARTNER_ACTIONS: ActionId[] = ['messageConcierge', 'flagProblem', 'completeOwnTasks']
+export const RECORD_ACTIONS: Partial<Record<RoleId, ActionId[]>> = {
+  ...Object.fromEntries((['hospital_cm', 'home_health_nurse', 'family_doctor', 'pharmacist', 'equipment_vendor', 'insurance_reviewer'] as RoleId[]).map((r) => [r, PARTNER_ACTIONS])),
+  family_member: ['flagProblem'],
+}
 
 export const can = (role: RoleId, section: SectionId): Grant | null => PERMISSIONS[role][section] ?? null
 export const allowedSections = (role: RoleId): SectionId[] => SECTIONS.map((s) => s.id).filter((id) => can(role, id))

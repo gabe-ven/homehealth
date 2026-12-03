@@ -53,7 +53,7 @@ export function partnerScores(state: AppState): PartnerScore[] {
 const one = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1))
 
 /** Short plain-text summary for the partner's office manager. */
-export function scorecardText(s: PartnerScore, today: ISODate): string {
+export function scorecardText(s: PartnerScore, today: ISODate, contact: { person: string; phone: string }): string {
   const work = WORK[s.org.kind]
   const parts = [
     `${s.overdue} ${s.overdue === 1 ? 'item' : 'items'} overdue`,
@@ -62,5 +62,5 @@ export function scorecardText(s: PartnerScore, today: ISODate): string {
     s.onTimeRate !== null ? `on-time rate ${s.onTimeRate}% (${s.onTime} of ${s.closed})` : null,
   ].filter(Boolean)
   const trend = s.trend > 0 ? `up ${s.trend} from last week` : s.trend < 0 ? `down ${-s.trend} from last week` : 'same as last week'
-  return `${s.org.name}: ${parts.join(', ')}. Overdue is ${trend}.\n\nCareBridge partner scorecard, as of ${today}. Questions: Maria Lopez, care concierge, (555) 010-0123.`
+  return `${s.org.name}: ${parts.join(', ')}. Overdue is ${trend}.\n\nCareBridge partner scorecard, as of ${today}. Questions: ${contact.person}, care concierge, ${contact.phone}.`
 }

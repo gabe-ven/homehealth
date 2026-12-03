@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
+import { conciergeById } from '../lib/permissions'
 import { ArrowDown, ArrowUp, Check, Copy, Minus, Share2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -98,7 +99,7 @@ function ShareDialog({ score, onClose }: { score: PartnerScore | null; onClose: 
   const { state } = useAppStore()
   const { toast } = useToast()
   const [copied, setCopied] = useState(false)
-  const text = score ? scorecardText(score, formatLong(state.today)) : ''
+  const text = score ? scorecardText(score, formatLong(state.today), conciergeById(state.conciergeId)) : ''
 
   useEffect(() => {
     if (!score) return

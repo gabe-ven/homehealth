@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { ReferralTab } from '../components/patient/ReferralTab'
 import {
-  AccessNote, AgencyTasks, Approvals, CareTeam, ConciergeCard, DischargeInfo, DoctorSignatures, FamilyMessages, Hero, OrdersCard,
+  AccessNote, AgencyTasks, Approvals, CareTeam, ConciergeCard, DischargeInfo, DoctorSignatures, FamilyMessages, Hero, InfoRequests, OrdersCard,
   sectionAnchor, SnapshotCard, StakeholderMeds, StatusPill, VendorOrders, VisitsSection, WhoLooked,
 } from '../components/stakeholder/Sections'
 import { Button } from '../components/ui'
@@ -86,5 +86,6 @@ function Section({ id, patient }: { id: SectionId; patient: Patient }) {
     case 'visits': return <VisitsSection patient={patient} />
     case 'messages': return <FamilyMessages patient={patient} />
     case 'whoLooked': return <WhoLooked patient={patient} />
+    case 'infoRequests': return <InfoRequests patient={patient} />
   }
 }

@@ -1,4 +1,5 @@
 import { ArrowUp, BatteryFull, ChevronLeft, Signal, Wifi } from 'lucide-react'
+import { conciergeById } from '../lib/permissions'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Thread, TRIAGE_TONE } from '../components/family/Thread'
@@ -47,7 +48,7 @@ export function FamilyAppPage() {
     <>
       <PageHeader
         title="Family App"
-        meta={`Left: what ${family?.name ?? 'the family'} sees on their phone. Right: what Maria sees.`}
+        meta={`Left: what ${family?.name ?? 'the family'} sees on their phone. Right: what ${patient.conciergeName.split(' ')[0]} sees.`}
         actions={
           <label className="flex items-center gap-2 text-sm">
             <span className="text-muted">Family of</span>
@@ -75,8 +76,8 @@ export function FamilyAppPage() {
 
               <div className="relative border-b border-black/10 bg-[#F9F9F9] px-4 pb-2.5 pt-2 text-center">
                 <ChevronLeft size={22} className="absolute left-3 top-4 text-accent" aria-hidden />
-                <span aria-hidden className="mx-auto grid size-10 place-items-center rounded-full bg-[#8E939E] text-sm font-semibold text-white">ML</span>
-                <p className="mt-1 text-[12px] font-medium">Maria Lopez</p>
+                <span aria-hidden className="mx-auto grid size-10 place-items-center rounded-full bg-[#8E939E] text-sm font-semibold text-white">{patient.conciergeName.split(' ').map((w) => w[0]).join('')}</span>
+                <p className="mt-1 text-[12px] font-medium">{patient.conciergeName}</p>
                 <p className="text-[11px] text-subtle">{firstName}'s CareBridge concierge</p>
                 <div role="tablist" className="mx-auto mt-2 inline-flex rounded-full bg-black/[0.06] p-0.5 text-[12px]">
                   {([['messages', 'Messages'], ['log', 'Who looked']] as const).map(([id, label]) => (
@@ -114,7 +115,7 @@ export function FamilyAppPage() {
                   <textarea
                     id="family-text" rows={1} value={draft} onChange={(e) => setDraft(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }}
-                    placeholder="Text Maria"
+                    placeholder={`Text ${patient.conciergeName.split(' ')[0]}`}
                     className="min-h-9 min-w-0 flex-1 resize-none rounded-[18px] border px-3.5 py-1.5 text-sm leading-6 focus:border-accent focus:outline-none"
                   />
                   <button type="submit" aria-label="Send" disabled={!draft.trim()}
@@ -158,7 +159,7 @@ function Inbox() {
 
   return (
     <Card
-      title="Maria's inbox"
+      title={`${conciergeById(state.conciergeId).person.split(' ')[0]}'s inbox`}
       sub="What the concierge sees, live. Urgent texts also go to Today with a 24-hour deadline."
       actions={<span className="text-sm text-muted">{waiting} waiting</span>}
     >

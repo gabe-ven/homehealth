@@ -109,8 +109,8 @@ export function briefing(state: AppState, now = clockTime()): ActionItem[] {
   return all.slice(0, Math.max(3, urgent.length))
 }
 
-/** The reply Maria's one-click Reply sends. */
+/** The reply the concierge's one-click Reply sends. */
 export function familyReplyText(patient: Patient): string {
   const first = patient.name.split(' ')[0]
-  return `Hi, this is Maria. I got your message and I'm on it. I've asked ${first}'s home health nurse to call you today. If it's an emergency, call 911.`
+  return `Hi, this is ${patient.conciergeName.split(' ')[0]}. I got your message and I'm on it. I've asked ${first}'s home health nurse to call you today. If it's an emergency, call 911.`
 }

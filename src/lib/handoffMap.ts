@@ -135,7 +135,7 @@ export function buildHandoffMap(state: AppState, patient: Patient): HandoffMapDa
     covered.add(m.id)
     nodes.push({
       id: m.id, laneId: laneOf('family'), date: m.sentAt.slice(0, 10),
-      label: `Text: “${m.body.length > 40 ? `${m.body.slice(0, 38)}…` : m.body}”`, owner: 'Maria Lopez (reply)',
+      label: `Text: “${m.body.length > 40 ? `${m.body.slice(0, 38)}…` : m.body}”`, owner: `${patient.conciergeName} (reply)`,
       due: taskFor(m.id)?.dueDate ?? null, doneDate: m.answeredAt?.slice(0, 10) ?? null,
       status: m.answeredAt ? 'done' : statusOfTask(m.id), tab: 'family',
     })

@@ -8,7 +8,7 @@ import { pickDose, reconcile } from '../lib/medReconcile'
 import { referralTaskTitle } from '../lib/referral'
 import { triageMessage } from '../lib/triage'
 import type {
-  AccessLogEntry, AppState, ApprovalRequest, CareAccess, CheckedMedList, IdentifierKind, InboundFax, Medication, MedicationSource, Message,
+  InfoRequest, AccessLogEntry, AppState, ApprovalRequest, CareAccess, CheckedMedList, IdentifierKind, InboundFax, Medication, MedicationSource, Message,
   Order, Organization, Patient, PatientIdentifier, Referral, Task, Visit,
 } from '../types'
 
@@ -16,6 +16,7 @@ import type {
 export const DEMO_START = '2026-12-07'
 const d = (offset: number) => addDays(DEMO_START, offset)
 const CONCIERGE = 'Maria Lopez'
+/** A second concierge with his own caseload: Maria never sees his patient unless she uses emergency access. */
 
 const organizations: Organization[] = [
   { id: 'org-hospital', kind: 'hospital', name: 'Hospital', system: 'Hospital record' },
@@ -28,6 +29,7 @@ const organizations: Organization[] = [
   { id: 'org-county', kind: 'county_program', name: 'County caregiver program', system: 'Timesheet portal' },
   { id: 'org-family-john', kind: 'family', name: "John's wife", system: 'Notes on her phone' },
   { id: 'org-family-dorothy', kind: 'family', name: "Dorothy's daughter", system: 'Phone calls and texts' },
+  { id: 'org-family-harold', kind: 'family', name: "Harold's wife", system: 'Phone calls' },
   { id: 'org-family-luis', kind: 'family', name: "Luis's son", system: 'Family group text' },
 ]
 
@@ -93,6 +95,24 @@ const patients: Patient[] = [
       medicare: '5DK2-AF7-JT14', insurance_member: 'PLN-88297654', county_case: 'CC-2026-0388',
     }),
   },
+  {
+    // Not assigned to a concierge yet: outside Maria's caseload, so it opens only with emergency access.
+    id: 'pt-harold', name: 'Harold Bennett', age: 81,
+    condition: 'Hip fracture, repaired. Lives with his wife.',
+    dischargeDate: d(-5), caregiver: 'His wife, every day', conciergeName: 'CareBridge intake',
+    organizationIds: [...shared, 'org-family-harold'],
+    cbId: 'CB-000126', dob: '1945-11-02',
+    address: '27 Orchard Court, Fairbrook, CA 95999', familyConsent: true,
+    care: {
+      dischargeUnit: '3 North, Orthopedics', attending: 'Dr. Lena Ortiz', allergies: 'Penicillin (rash)',
+      prescriber: 'Dr. Alan Brooks, Brooks Family Medicine', plan: { name: 'Golden Valley Health Plan', coverage: 'Medicare Advantage HMO' },
+      deliveryContact: { name: 'June Bennett (his wife)', phone: '(555) 010-0193' }, firstVisitAt: `${d(-3)}T10:30`,
+    },
+    identifiers: ids({
+      hospital_mrn: 'H-4502718', home_health_id: 'HHA-21016', pharmacy_id: 'RX-561330',
+      medicare: '7FN3-KR2-WQ58', insurance_member: 'PLN-88342190', county_case: 'CC-2026-0452',
+    }),
+  },
 ]
 
 type TaskSeed = [id: string, patientId: string, title: string, organizationId: string, owner: string, dueOffset: number, createdOffset: number, relatedId?: string, completedOffset?: number]
@@ -113,6 +133,12 @@ const taskSeeds: TaskSeed[] = [
   ['t-10', 'pt-luis', 'Insurance approval for wound care visits', 'org-insurance', 'Plan reviewer', -3, -9],
   ['t-11', 'pt-luis', 'Deliver wound care supplies', 'org-equipment', 'Vendor coordinator', 2, -6, 'os-l2'],
   ['t-12', 'pt-luis', 'Teach son the dressing change', 'org-home-health', 'Home health RN', 5, -4],
+  // Harold Bennett (unassigned)
+  ['t-15', 'pt-harold', 'Physical therapy evaluation at home', 'org-therapy', 'Physical therapist', -1, -4],
+  // The agency asked the hospital a question (info request ir-luis-1, task t-17), due 1 business day after it was asked.
+  ['t-17', 'pt-luis', 'Answer Sunrise Home Health: wound care orders', 'org-hospital', 'Hospital case manager', 0, -1, 'ir-luis-1'],
+  // Closed when John's wife confirms she'll be home for the nurse visit (v-1).
+  ['t-14', 'pt-john', "Confirm someone is home for tomorrow's nurse visit", 'org-family-john', CONCIERGE, 1, 0, 'home-v-1'],
   // Already closed: history for the Metrics page.
   ['t-h1', 'pt-john', 'Confirm discharge medications with pharmacy', 'org-pharmacy', 'Pharmacist', -11, -12, undefined, -11],
   ['t-h2', 'pt-dorothy', 'Confirm agency accepted referral', 'org-home-health', 'Intake coordinator', -1, -2, undefined, -1],
@@ -343,7 +369,7 @@ const orders: Order[] = [
     },
     steps: [
       { id: 'os-l1', organizationId: 'org-home-health', label: 'Order supplies', owner: 'Home health RN', allowedDays: 1, status: 'done', startedDate: d(-6), completedDate: d(-6), escalatedAt: null },
-      { id: 'os-l2', organizationId: 'org-equipment', label: 'Deliver to home', owner: 'Vendor coordinator', allowedDays: 7, status: 'in_progress', startedDate: d(-6), completedDate: null, escalatedAt: null, vendorStatus: 'Scheduled' },
+      { id: 'os-l2', organizationId: 'org-equipment', label: 'Deliver to home', owner: 'Vendor coordinator', allowedDays: 7, status: 'in_progress', startedDate: d(-6), completedDate: null, escalatedAt: null, vendorStatus: 'Fitting scheduled', vendorDates: { Ordered: d(-6), 'Fitting scheduled': d(-4) } },
     ],
     events: [
       { at: `${d(-6)}T11:20`, text: 'Supplies ordered by Home health agency. Sent to Equipment vendor.' },
@@ -373,6 +399,14 @@ const approvals: ApprovalRequest[] = [
     ],
   },
 ]
+
+/** Questions between organizations. The agency's question to the hospital is still open (task t-13). */
+const infoRequests: InfoRequest[] = [{
+  id: 'ir-luis-1', patientId: 'pt-luis', fromOrganizationId: 'org-home-health', toOrganizationId: 'org-hospital',
+  askedBy: 'Priya Nair, RN (Sunrise Home Health)', askedAt: `${d(-1)}T16:40`, items: ['Wound care orders'],
+  note: 'Discharge papers say "wound care" only. Which dressing, and how often?', taskId: 't-17',
+  answer: null, answeredBy: null, answeredAt: null,
+}]
 
 /** Upcoming visits, shown to the family. Made up. */
 const visits: Visit[] = [
@@ -453,11 +487,11 @@ function careAccess(): CareAccess[] {
 export function createSeedState(): AppState {
   // structuredClone so a reset never shares objects with the previous state.
   const state: AppState = structuredClone({
-    version: 15,
+    version: 18,
     today: DEMO_START,
     organizations, patients, tasks, referrals, medications, medLists, orders, messages, accessLog, faxInbox,
     history: [], seenNotifications: [],
-    currentRole: 'concierge', unlocked: {}, careAccess: careAccess(), visits, approvals, medChecks: [],
+    currentRole: 'concierge', conciergeId: 'c-maria', emergencyAccess: [], unlocked: {}, careAccess: careAccess(), visits, approvals, medChecks: [], infoRequests,
   })
   // The week before the demo starts, rebuilt from the seed data so the charts open with history.
   state.history = seedHistory(state)

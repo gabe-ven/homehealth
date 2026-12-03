@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { IdleSignOut } from './components/IdleSignOut'
 import { Layout } from './components/Layout'
 import { ToastProvider } from './components/Toast'
 import { FamilyAppPage } from './pages/FamilyAppPage'
@@ -22,10 +23,10 @@ export default function App() {
       <SessionProvider>
       <SearchProvider>
         <ToastProvider>
-        <SignedIn>
         <BrowserRouter>
           <Routes>
-            <Route element={<Layout />}>
+            <Route path="login" element={<LoginRoute />} />
+            <Route element={<SignedIn><Layout /></SignedIn>}>
               {/* Concierge: Today. Every other role: Find a patient. */}
               <Route index element={<Home />} />
               <Route path="view/:patientId" element={<StakeholderView />} />
@@ -41,7 +42,6 @@ export default function App() {
             </Route>
           </Routes>
         </BrowserRouter>
-        </SignedIn>
         </ToastProvider>
       </SearchProvider>
       </SessionProvider>
@@ -49,8 +49,14 @@ export default function App() {
   )
 }
 
-/** The sign-in screen comes first (skippable in demo mode). */
+/** The sign-in screen comes first for every role. Without a session, every page goes to /login. Signed-in sessions end when idle. */
 function SignedIn({ children }: { children: ReactNode }) {
   const { session } = useSession()
-  return session ? <>{children}</> : <LoginPage />
+  return session ? <>{children}<IdleSignOut /></> : <Navigate to="/login" replace />
+}
+
+/** /login: the sign-in screen; once signed in, the role's home page. */
+function LoginRoute() {
+  const { session } = useSession()
+  return session ? <Navigate to="/" replace /> : <LoginPage />
 }

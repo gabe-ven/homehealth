@@ -12,8 +12,9 @@ const stamp = (at: string) => `${formatShort(at.slice(0, 10))} · ${formatTime(a
 export const TRIAGE_TONE: Record<Triage, 'bad' | 'navy' | 'gray'> = { urgent: 'bad', routine: 'navy', unsorted: 'gray' }
 
 /**
- * iMessage-style thread: family messages in light grey on the left, Maria's replies in blue on the right.
- * "phone" is what the family sees; "workspace" adds triage tags and reply deadlines for the concierge.
+ * iMessage-style thread, from the viewer's side: your own messages in blue on the right, the other side's in grey
+ * on the left. "phone" is the family's screen (family on the right); "workspace" is the concierge's (concierge on
+ * the right), with triage tags and reply deadlines.
  */
 export function Thread({ messages, variant }: { messages: Message[]; variant: 'phone' | 'workspace' }) {
   const { state } = useAppStore()
@@ -29,15 +30,16 @@ export function Thread({ messages, variant }: { messages: Message[]; variant: 'p
         const task = fromFamily ? state.tasks.find((t) => t.relatedId === m.id) : undefined
         const waited = responseMinutes(m)
         const took = !fromFamily ? replyMinutes(m, state.messages) : null
+        const mine = variant === 'phone' ? fromFamily : !fromFamily
 
         return (
-          <div key={m.id} className={`flex flex-col ${fromFamily ? 'items-start' : 'items-end'} ${newTurn && i > 0 ? 'mt-3' : ''}`}>
+          <div key={m.id} className={`flex flex-col ${mine ? 'items-end' : 'items-start'} ${newTurn && i > 0 ? 'mt-3' : ''}`}>
             {newTurn && (
               <p className={`mb-1 px-1 text-[12px] text-subtle ${variant === 'phone' ? 'self-center' : ''}`}>
                 {variant === 'workspace' && <span className="font-medium text-muted">{m.author} · </span>}{stamp(m.sentAt)}
               </p>
             )}
-            <p className={`max-w-[78%] rounded-[18px] px-3.5 py-2 text-sm leading-snug ${fromFamily ? 'bg-[#E9E9EB] text-ink' : 'bg-accent text-white'}`}>
+            <p className={`max-w-[78%] rounded-[18px] px-3.5 py-2 text-sm leading-snug ${mine ? 'bg-accent text-white' : 'bg-[#E9E9EB] text-ink'}`}>
               {m.body}
             </p>
 
@@ -56,7 +58,7 @@ export function Thread({ messages, variant }: { messages: Message[]; variant: 'p
 
             {fromFamily && variant === 'phone' && waited === null && (
               <p className="mt-1 px-1 text-[12px] text-subtle">
-                {m.triage === 'urgent' ? 'Marked urgent · Maria will reply within 24 hours' : 'Delivered'}
+                {m.triage === 'urgent' ? `Marked urgent · ${(state.patients.find((p) => p.id === m.patientId)?.conciergeName ?? 'The concierge').split(' ')[0]} will reply within 24 hours` : 'Delivered'}
               </p>
             )}
 

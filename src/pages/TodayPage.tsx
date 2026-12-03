@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
+import { conciergeById } from '../lib/permissions'
 import { X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -40,7 +41,7 @@ export function TodayPage() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-d-navy">Today</h1>
         <p className="mt-0.5 text-sm text-d-muted">
-          <span className="num">{formatLong(state.today)}</span> · Maria Lopez's caseload, live from every organization
+          <span className="num">{formatLong(state.today)}</span> · {conciergeById(state.conciergeId).person}'s caseload, live from every organization
         </p>
       </div>
 

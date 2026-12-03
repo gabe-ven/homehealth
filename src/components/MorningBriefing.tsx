@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
+import { conciergeById } from '../lib/permissions'
 import { ArrowRight, CircleCheck } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { briefing } from '../lib/actions'
@@ -20,7 +21,7 @@ export function MorningBriefing() {
   return (
     <section aria-label="Morning briefing" className="card p-6">
       <h2 className="text-[17px] font-bold tracking-tight text-d-navy">
-        {greeting()}, Maria.{' '}
+        {greeting()}, {conciergeById(state.conciergeId).person.split(' ')[0]}.{' '}
         {items.length
           ? <><AnimatedNumber value={items.length} /> {items.length === 1 ? 'thing needs' : 'things need'} you today.</>
           : 'Nothing needs you right now.'}

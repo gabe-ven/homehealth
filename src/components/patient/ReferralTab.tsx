@@ -79,7 +79,7 @@ function ReferralEditor({ referral, patient }: { referral: Referral; patient: Pa
       : `${meds.filter((m) => m.source === 'hospital').map((m) => {
           const match = matchName(m.nameAsWritten)
           return withDose(match.kind === 'matched' ? match.drug.standardName : m.nameAsWritten, m.dose)
-        }).join('; ')}. Checked against the hospital record by Maria Lopez.`
+        }).join('; ')}. Checked against the hospital record by ${state.patients.find((p) => p.id === referral.patientId)?.conciergeName ?? 'the concierge'}.`
     setReferralPiece(referral.id, 'checkedMedList', text)
   }
 

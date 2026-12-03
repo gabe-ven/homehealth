@@ -88,6 +88,8 @@ export interface Visit {
   what: string
   /** The first home health visit, due within 48 hours of discharge. */
   first?: boolean
+  /** Family said someone will be home for this visit. */
+  homeConfirmedAt?: ISODateTime | null
   completedAt?: ISODateTime | null
 }
 
@@ -101,7 +103,11 @@ export interface ApprovalRequest {
   /** standard: decision due within 7 calendar days of a complete request. urgent: within 72 hours. */
   urgency: 'standard' | 'urgent'
   /** A document tied to an order step arrives when that step is done (e.g. the doctor's signed order). */
-  documents: { name: string; from: string; date: ISODate; requiresStepId?: string }[]
+  /**
+   * requiresStepId: arrives when that order step is done (a signature).
+   * requestTaskId: asked for by the reviewer; arrives when its owner closes that task.
+   */
+  documents: { name: string; from: string; date: ISODate; requiresStepId?: string; requestTaskId?: string }[]
   /** The order step this approval is (the approval step of an equipment order). */
   orderStepId?: string
   /** Or the task that tracks it, for approvals outside an order. */
@@ -113,11 +119,42 @@ export interface ApprovalRequest {
 }
 
 /** A pharmacist's check of one drug on the reconciled med list. */
+/** A question one organization sends another about a patient (e.g. the agency asking the hospital). */
+export interface InfoRequest {
+  id: string
+  patientId: string
+  fromOrganizationId: string
+  toOrganizationId: string
+  askedBy: string
+  askedAt: ISODateTime
+  /** What is missing, e.g. "Discharge summary". */
+  items: string[]
+  note: string
+  /** The task in the receiving organization's queue. */
+  taskId: string
+  answer: string | null
+  answeredBy: string | null
+  answeredAt: ISODateTime | null
+}
+
+/** Break-glass access: a concierge opens a record outside their caseload, for 1 hour, with a reason. */
+export interface EmergencyGrant {
+  id: string
+  patientId: string
+  conciergeId: string
+  reason: string
+  grantedAt: ISODateTime
+  expiresAt: ISODateTime
+  /** The supervisor's review task. */
+  reviewTaskId: string
+}
+
 export interface MedCheck {
   patientId: string
   /** MedGroup key from reconcile(), e.g. "drug:Metoprolol succinate ER". */
   groupKey: string
-  status: 'confirmed' | 'conflict'
+  /** Pharmacist: confirmed / conflict. Home health nurse: verified / mismatch. */
+  status: 'confirmed' | 'conflict' | 'verified' | 'mismatch'
   note: string
   by: string
   at: ISODateTime
@@ -206,6 +243,8 @@ export interface CheckedMed {
   medicationIds: string[]
   /** True when the same drug was listed twice in one source and merged. */
   mergedDoubleDose: boolean
+  /** A duplicate the family doctor resolved: the entry they kept. */
+  chosenName?: string
 }
 
 /** The one checked med list the concierge owns for a patient. */
@@ -235,6 +274,8 @@ export interface OrderStep {
   escalatedAt: ISODateTime | null
   /** Vendor's own delivery status for a delivery step, e.g. "Scheduled". */
   vendorStatus?: string | null
+  /** Equipment vendor: the date each delivery status was reached. */
+  vendorDates?: Record<string, ISODate>
   /** The family doctor declined to sign. */
   declinedAt?: ISODateTime | null
   declineReason?: string | null
@@ -283,7 +324,8 @@ export interface AccessLogEntry {
   actor: string
   action: string
   reason: string
-  kind: 'view' | 'change'
+  /** emergency: a concierge opened a record outside their caseload (break-glass access). */
+  kind: 'view' | 'change' | 'emergency'
   /**
    * Hash chain. Each entry stores the previous entry's hash, and its own hash is
    * SHA-256 over (prevHash + its fields). null until the entry is sealed (hashing is async).
@@ -306,7 +348,7 @@ export interface DaySnapshot {
 
 export interface AppState {
   /** Bump when the shape changes so stale localStorage is discarded. */
-  version: 15
+  version: 18
   /** The app's current date. "Simulate +1 day" advances it. */
   today: ISODate
   organizations: Organization[]
@@ -322,12 +364,16 @@ export interface AppState {
   faxInbox: InboundFax[]
   /** Demo: who is using the app right now. */
   currentRole: RoleId
+  /** Which concierge is signed in (only Maria). Decides the caseload. */
+  conciergeId: string
+  emergencyAccess: EmergencyGrant[]
   /** Patients each role has opened with a successful lookup (ID + date of birth). */
   unlocked: Partial<Record<RoleId, string[]>>
   careAccess: CareAccess[]
   visits: Visit[]
   approvals: ApprovalRequest[]
   medChecks: MedCheck[]
+  infoRequests: InfoRequest[]
   /** Daily history for the dashboard charts, oldest first. Today is computed live. */
   history: DaySnapshot[]
   /** Notification keys the concierge has already seen (bell badge = the rest). */

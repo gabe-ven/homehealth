@@ -1,6 +1,6 @@
 import { Card, PageHeader, Tag } from '../components/ui'
-import { formatShort, formatTime } from '../lib/date'
-import { ACTION_LABEL, PERMISSIONS, RECORD_ACTIONS, ROLES, SECTIONS, SNAPSHOT, SNAPSHOT_LABEL, type Grant } from '../lib/permissions'
+import { clockTime, formatShort, formatTime } from '../lib/date'
+import { ACTION_LABEL, PERMISSIONS, RECORD_ACTIONS, ROLES, SUPERVISOR, SECTIONS, SNAPSHOT, SNAPSHOT_LABEL, type Grant } from '../lib/permissions'
 import { useAppStore } from '../store/AppStore'
 
 const th = 'border-b px-3 py-2 text-left align-bottom text-[12px] font-medium text-muted'
@@ -22,7 +22,9 @@ function GrantCell({ grant }: { grant: Grant | undefined }) {
 export function PermissionsPage() {
   const { state, setCareAccess, setFamilyConsent } = useAppStore()
   const stakeholders = ROLES.filter((r) => r.organizationId)
-  const lookups = state.accessLog.filter((e) => /^(Looked up patient|Patient lookup)/.test(e.action)).slice().reverse().slice(0, 15)
+  // Lookups on this caseload (or with no patient found). Other caseloads' lookups belong to their concierge.
+  const lookups = state.accessLog.filter((e) => /^(Looked up patient|Patient lookup)/.test(e.action)
+    && (!e.patientId || state.patients.some((p) => p.id === e.patientId))).slice().reverse().slice(0, 15)
   const patientName = (id: string) => state.patients.find((p) => p.id === id)?.name
 
   return (
@@ -127,6 +129,8 @@ export function PermissionsPage() {
         </div>
       </Card>
 
+      <EmergencyReviews />
+
       <Card title="Recent lookups" sub="Every lookup by every role, found or not. The person looking up sees the same message either way; the reason is kept here.">
         <ul>
           {lookups.map((e) => (
@@ -143,5 +147,37 @@ export function PermissionsPage() {
         </ul>
       </Card>
     </>
+  )
+}
+
+/** Your emergency (break-glass) access: each one is a review task for the concierge supervisor. */
+function EmergencyReviews() {
+  const { state, fullState } = useAppStore()
+  const grants = state.emergencyAccess.slice().reverse()
+  const now = `${state.today}T${clockTime()}`
+  return (
+    <Card title="Emergency access" className="mb-6"
+      sub={`Records you opened outside your caseload. Each lasts 1 hour, is marked in red in the patient's access log, and goes to ${SUPERVISOR} for review.`}>
+      <ul>
+        {grants.map((g) => {
+          const p = fullState.patients.find((x) => x.id === g.patientId)
+          const review = fullState.tasks.find((t) => t.id === g.reviewTaskId)
+          const live = g.grantedAt.slice(0, 10) === state.today && now < g.expiresAt
+          return (
+            <li key={g.id} className="flex flex-wrap items-start justify-between gap-3 border-b px-4 py-2.5 text-sm last:border-b-0">
+              <span className="min-w-0">
+                <span className="font-medium">{p?.name}</span> <span className="mono text-[12px] text-muted">{p?.cbId}</span>
+                <span className="block text-[13px] text-muted">“{g.reason}” · {formatShort(g.grantedAt.slice(0, 10))} {formatTime(g.grantedAt.slice(11))}–{formatTime(g.expiresAt.slice(11))}</span>
+              </span>
+              <span className="flex shrink-0 gap-1.5">
+                {live ? <Tag tone="bad">Open now</Tag> : <Tag tone="gray">Ended</Tag>}
+                {review?.completedDate ? <Tag tone="ok">Reviewed</Tag> : <Tag tone="warn">Awaiting review</Tag>}
+              </span>
+            </li>
+          )
+        })}
+        {!grants.length && <li className="px-4 py-5 text-sm text-muted">None. Search for a patient outside your caseload to see how it works.</li>}
+      </ul>
+    </Card>
   )
 }

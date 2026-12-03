@@ -58,6 +58,12 @@ function atToUtc(at: string): number {
   return toUtc(date) + (h * 60 + m) * 60_000
 }
 
+/** "YYYY-MM-DDTHH:mm" plus `n` minutes. */
+export function addMinutes(at: string, n: number): string {
+  const t = new Date(atToUtc(at) + n * 60_000).toISOString()
+  return `${t.slice(0, 10)}T${t.slice(11, 16)}`
+}
+
 /** Whole minutes from `from` to `to` (both "YYYY-MM-DDTHH:mm"). */
 export function minutesBetween(from: string, to: string): number {
   return Math.round((atToUtc(to) - atToUtc(from)) / 60_000)
@@ -80,6 +86,17 @@ export function businessDaysBetween(from: ISODate, to: ISODate): number {
     if (dow !== 0 && dow !== 6) n += 1
   }
   return n
+}
+
+/** The date `n` weekdays (Mon–Fri) after `from`. */
+export function addBusinessDays(from: ISODate, n: number): ISODate {
+  let t = toUtc(from)
+  for (let left = n; left > 0;) {
+    t += DAY_MS
+    const dow = new Date(t).getUTCDay()
+    if (dow !== 0 && dow !== 6) left -= 1
+  }
+  return fromUtc(t)
 }
 
 export function plural(n: number, word: string): string {

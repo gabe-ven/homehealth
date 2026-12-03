@@ -1,6 +1,6 @@
 import { Command } from 'cmdk'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Building2, CalendarPlus, ChartColumn, CircleCheck, Inbox, RotateCcw, ShieldCheck, Smartphone, User, Users } from 'lucide-react'
+import { Building2, CalendarPlus, ChartColumn, CircleCheck, Inbox, Lock, RotateCcw, ShieldCheck, Smartphone, User, Users } from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { verifyChain } from '../lib/hashChain'
@@ -11,7 +11,9 @@ import { Kbd, StatusDot } from './ui'
 
 /** ⌘K / Ctrl+K: jump to patients and tasks, or run demo actions. */
 export function CommandPalette({ open, setOpen }: { open: boolean; setOpen: (v: boolean) => void }) {
-  const { state, advanceDay, reset } = useAppStore()
+  const { state, fullState, advanceDay, reset } = useAppStore()
+  // Patients not on this caseload (unassigned): findable, but they open to "Not on your caseload".
+  const others = fullState.patients.filter((p) => !state.patients.some((x) => x.id === p.id))
   const navigate = useNavigate()
   const { toast } = useToast()
 
@@ -62,6 +64,15 @@ export function CommandPalette({ open, setOpen }: { open: boolean; setOpen: (v: 
                       onSelect={run(() => navigate(`/patients/${p.id}`))} hint={`${p.age}`}>{p.name}</Item>
                   ))}
                 </Group>
+
+                {others.length > 0 && (
+                  <Group heading="Not on your caseload">
+                    {others.map((p) => (
+                      <Item key={p.id} value={`patient ${p.name} ${p.cbId}`} icon={<Lock size={15} />}
+                        onSelect={run(() => navigate(`/patients/${p.id}`))} hint="Not on your caseload">{p.name}</Item>
+                    ))}
+                  </Group>
+                )}
 
                 <Group heading="Open tasks">
                   {tasks.map(({ task, patient, status }) => (
