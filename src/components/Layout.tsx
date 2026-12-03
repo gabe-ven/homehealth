@@ -11,6 +11,7 @@ import { TopBar } from './TopBar'
 
 export function Layout() {
   const location = useLocation()
+  const { state } = useAppStore()
   const [paletteOpen, setPaletteOpen] = useState(false)
 
   // Re-render every 30 s so deadlines measured in hours (urgent replies) turn red on time.
@@ -33,7 +34,8 @@ export function Layout() {
           <Outlet />
         </motion.main>
       </div>
-      <CommandPalette open={paletteOpen} setOpen={setPaletteOpen} />
+      {/* The palette lists every patient, so only the concierge gets it. */}
+      {state.currentRole === 'concierge' && <CommandPalette open={paletteOpen} setOpen={setPaletteOpen} />}
       <DayChangeToast />
     </div>
   )

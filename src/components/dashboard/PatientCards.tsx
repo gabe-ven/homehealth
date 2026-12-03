@@ -70,7 +70,9 @@ export function FocusCard({ patient, onChange }: { patient: Patient; onChange: (
       </div>
 
       <div className="flex flex-1 flex-col items-center text-center">
-        <span aria-hidden className="grid size-20 place-items-center rounded-full bg-white/15 text-2xl font-semibold ring-4 ring-white/10">{initials}</span>
+        {patient.photo
+          ? <img src={patient.photo} alt={patient.name} className="size-20 rounded-full object-cover object-top ring-4 ring-white/20" />
+          : <span aria-hidden className="grid size-20 place-items-center rounded-full bg-white/15 text-2xl font-semibold ring-4 ring-white/10">{initials}</span>}
         <p className="mt-4 text-xl font-semibold">{patient.name}, {patient.age}</p>
         <p className="mt-0.5 text-[13px] text-white/75">{condition} · Day {daysSinceDischarge(patient, state.today)} since discharge</p>
         <button type="button" onClick={() => navigate(`/patients/${patient.id}`)}

@@ -1,5 +1,6 @@
-import { Bell, CalendarPlus, ChevronDown, FlaskConical, RotateCcw, Search } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Bell, CalendarPlus, Check, ChevronDown, FlaskConical, RotateCcw, Search } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { roleById, ROLES } from '../lib/permissions'
 import { dueLabelOf, taskStatusOf } from '../lib/status'
 import { openTaskRows } from '../store/selectors'
 import { StatusDot } from './ui'
@@ -15,9 +16,12 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
 
 export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
   const { query, setQuery } = useSearch()
+  const { state } = useAppStore()
+  const concierge = state.currentRole === 'concierge'
 
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b bg-white/90 px-6 backdrop-blur-sm xl:px-8">
+      {concierge && <>
       <label className="relative min-w-40 flex-1 max-w-sm">
         <span className="sr-only">Search</span>
         <Search size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-subtle" aria-hidden />
@@ -32,17 +36,68 @@ export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
         className="inline-flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-md border bg-white px-2.5 text-sm text-muted hover:text-ink">
         <span className="hidden lg:inline">Jump to…</span><span className="flex gap-0.5"><Kbd>{isMac ? '⌘' : 'Ctrl'}</Kbd><Kbd>K</Kbd></span>
       </button>
+      </>}
 
       <div className="ml-auto flex shrink-0 items-center gap-3">
         <span className="hidden whitespace-nowrap rounded-full bg-panel px-2.5 py-0.5 text-[12px] font-medium text-muted ring-1 ring-line md:inline">Prototype</span>
         <DemoMenu />
-        <Notifications />
-        <div className="ml-1 flex items-center gap-2.5 border-l pl-4">
-          <span aria-hidden className="grid size-8 place-items-center rounded-full bg-d-blue-soft text-[12px] font-bold text-d-blue">ML</span>
-          <span className="hidden whitespace-nowrap text-sm font-medium lg:inline">Maria Lopez</span>
-        </div>
+        {concierge && <Notifications />}
+        <RoleSwitcher />
       </div>
     </header>
+  )
+}
+
+const initials = (name: string) => name.replace(/^Dr\. /, '').split(/[ ,]+/).slice(0, 2).map((w) => w[0]).join('')
+
+/** Demo: act as any stakeholder. Each role sees only what the permissions config allows. */
+function RoleSwitcher() {
+  const { state, setRole } = useAppStore()
+  const navigate = useNavigate()
+  const [open, setOpen] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  const me = roleById(state.currentRole)
+
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: MouseEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false) }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey) }
+  }, [open])
+
+  return (
+    <div ref={root} className="relative ml-1 border-l pl-4">
+      <button type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} title="Switch role (demo)"
+        className="flex items-center gap-2.5 rounded-lg py-1 pl-1 pr-2 text-left hover:bg-panel">
+        <span aria-hidden className="grid size-8 place-items-center rounded-full bg-d-blue-soft text-[12px] font-bold text-d-blue">{initials(me.person)}</span>
+        <span className="hidden leading-tight lg:block">
+          <span className="block whitespace-nowrap text-sm font-medium">{me.person}</span>
+          <span className="block whitespace-nowrap text-[12px] text-muted">{me.label}{me.id !== 'concierge' && ` · ${me.orgName}`}</span>
+        </span>
+        <ChevronDown size={14} className="text-subtle" aria-hidden />
+      </button>
+      <AnimatePresence>
+        {open && (
+          <motion.div role="menu" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.12 }}
+            className="absolute right-0 top-12 z-40 w-80 rounded-md border bg-white p-1.5 shadow-[var(--shadow-float)]">
+            <p className="px-2.5 pb-1.5 pt-1 text-[12px] text-muted">View CareBridge as (demo)</p>
+            {ROLES.map((r) => (
+              <button key={r.id} type="button" role="menuitemradio" aria-checked={r.id === me.id}
+                onClick={() => { setRole(r.id); setOpen(false); navigate('/') }}
+                className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left hover:bg-panel">
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium">{r.label}</span>
+                  <span className="block truncate text-[12px] text-muted">{r.person} · {r.orgName}</span>
+                </span>
+                {r.id === me.id && <Check size={15} className="shrink-0 text-accent" aria-hidden />}
+              </button>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   )
 }
 

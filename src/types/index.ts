@@ -32,6 +32,91 @@ export interface Patient {
   caregiver: string
   conciergeName: string
   organizationIds: string[]
+  /** Optional photo URL (served from /public). */
+  photo?: string
+  /** CareBridge's own ID for this person (master patient index), e.g. CB-000123. */
+  cbId: string
+  /** Date of birth, when known. Used for identity matching. */
+  dob: ISODate | null
+  /** The IDs each organization keeps this patient under. Made-up demo values; never a Social Security number. */
+  identifiers: PatientIdentifier[]
+  /** Home address, shown only to roles that deliver to the home. Made up. */
+  address: string
+  /** The patient's consent for family access is on file. */
+  familyConsent: boolean
+}
+
+/** Who is using the app. The concierge sees everything; every other role sees only its own sections. */
+export type RoleId =
+  | 'concierge' | 'hospital_cm' | 'home_health_nurse' | 'family_doctor' | 'pharmacist'
+  | 'equipment_vendor' | 'insurance_reviewer' | 'family_member'
+
+/** An organization's access to one patient's record. Active only while it is part of the patient's care. */
+export interface CareAccess {
+  patientId: string
+  organizationId: string
+  active: boolean
+  /** When access last changed. */
+  changedAt: ISODateTime
+  note: string
+}
+
+export interface Visit {
+  id: string
+  patientId: string
+  at: ISODateTime
+  organizationId: string
+  who: string
+  what: string
+}
+
+/** A request the insurance plan approves or denies, with what was sent to support it. */
+export interface ApprovalRequest {
+  id: string
+  patientId: string
+  item: string
+  requestedBy: string
+  requestedDate: ISODate
+  documents: { name: string; from: string; date: ISODate }[]
+  /** The order step this approval is (the approval step of an equipment order). */
+  orderStepId?: string
+  /** Or the task that tracks it, for approvals outside an order. */
+  taskId?: string
+  status: 'pending' | 'approved' | 'denied'
+  decidedAt: ISODateTime | null
+  decidedBy: string | null
+  reason: string | null
+}
+
+/** A pharmacist's check of one drug on the reconciled med list. */
+export interface MedCheck {
+  patientId: string
+  /** MedGroup key from reconcile(), e.g. "drug:Metoprolol succinate ER". */
+  groupKey: string
+  status: 'confirmed' | 'conflict'
+  note: string
+  by: string
+  at: ISODateTime
+}
+
+/** The kinds of outside IDs CareBridge links to its own CareBridge ID. */
+export type IdentifierKind = 'hospital_mrn' | 'home_health_id' | 'pharmacy_id' | 'medicare' | 'insurance_member' | 'county_case'
+
+export interface PatientIdentifier {
+  kind: IdentifierKind
+  value: string
+  /** false after the concierge unlinks it (kept so the link can be restored). */
+  linked: boolean
+}
+
+/** A fax waiting in the intake inbox until the concierge matches it to a patient. */
+export interface InboundFax {
+  id: string
+  receivedAt: ISODateTime
+  text: string
+  /** new: not matched yet. linked: attached to an existing patient. new_patient: started a new patient record. */
+  status: 'new' | 'linked' | 'new_patient'
+  patientId: string | null
 }
 
 export type TaskStatus = 'overdue' | 'due_soon' | 'on_track'
@@ -124,6 +209,11 @@ export interface OrderStep {
   startedDate: ISODate | null
   completedDate: ISODate | null
   escalatedAt: ISODateTime | null
+  /** Vendor's own delivery status for a delivery step, e.g. "Scheduled". */
+  vendorStatus?: string | null
+  /** The family doctor declined to sign. */
+  declinedAt?: ISODateTime | null
+  declineReason?: string | null
 }
 
 export interface OrderEvent {
@@ -190,7 +280,7 @@ export interface DaySnapshot {
 
 export interface AppState {
   /** Bump when the shape changes so stale localStorage is discarded. */
-  version: 10
+  version: 13
   /** The app's current date. "Simulate +1 day" advances it. */
   today: ISODate
   organizations: Organization[]
@@ -202,6 +292,16 @@ export interface AppState {
   orders: Order[]
   messages: Message[]
   accessLog: AccessLogEntry[]
+  /** Faxed referrals waiting to be matched to a patient (master patient index). */
+  faxInbox: InboundFax[]
+  /** Demo: who is using the app right now. */
+  currentRole: RoleId
+  /** Patients each role has opened with a successful lookup (ID + date of birth). */
+  unlocked: Partial<Record<RoleId, string[]>>
+  careAccess: CareAccess[]
+  visits: Visit[]
+  approvals: ApprovalRequest[]
+  medChecks: MedCheck[]
   /** Daily history for the dashboard charts, oldest first. Today is computed live. */
   history: DaySnapshot[]
   /** Notification keys the concierge has already seen (bell badge = the rest). */

@@ -6,16 +6,17 @@ import { useAppStore } from '../../store/AppStore'
 import type { Order, OrderStep, Patient } from '../../types'
 import { Button, Placeholder, StatusLabel, Tag } from '../ui'
 
-export function OrdersTab({ patient }: { patient: Patient }) {
+/** readOnly: shown to roles that may see orders but not move them (e.g. the home health nurse). */
+export function OrdersTab({ patient, readOnly = false }: { patient: Patient; readOnly?: boolean }) {
   const { state } = useAppStore()
   const orders = state.orders.filter((o) => o.patientId === patient.id)
   if (!orders.length) {
     return <Placeholder title="No equipment orders">This patient has no equipment orders yet.</Placeholder>
   }
-  return <div className="grid gap-6">{orders.map((o) => <OrderCard key={o.id} order={o} />)}</div>
+  return <div className="grid gap-6">{orders.map((o) => <OrderCard key={o.id} order={o} readOnly={readOnly} />)}</div>
 }
 
-function OrderCard({ order }: { order: Order }) {
+function OrderCard({ order, readOnly }: { order: Order; readOnly: boolean }) {
   const { state, completeOrderStep, escalateOrderStep } = useAppStore()
   const org = (id: string) => state.organizations.find((o) => o.id === id)?.name ?? id
   const views = stepViews(order, state.today)
@@ -54,6 +55,7 @@ function OrderCard({ order }: { order: Order }) {
             prevOrg={i > 0 ? org(order.steps[i - 1].organizationId) : null}
             today={state.today}
             last={i === order.steps.length - 1}
+            readOnly={readOnly}
             onComplete={() => completeOrderStep(order.id)}
             onEscalate={() => escalateOrderStep(order.id)}
           />
@@ -83,8 +85,8 @@ const TOP: Record<string, string> = {
   waiting: 'border-t-line-strong',
 }
 
-function StepCell({ n, step, view, orgName, prevOrg, today, last, onComplete, onEscalate }: {
-  n: number; step: OrderStep; view: StepView; orgName: string; prevOrg: string | null; today: string; last: boolean
+function StepCell({ n, step, view, orgName, prevOrg, today, last, readOnly, onComplete, onEscalate }: {
+  n: number; step: OrderStep; view: StepView; orgName: string; prevOrg: string | null; today: string; last: boolean; readOnly: boolean
   onComplete: () => void; onEscalate: () => void
 }) {
   const top = view.kind === 'done' ? TOP.done : view.kind === 'active' ? TOP[view.status] : TOP.waiting
@@ -122,7 +124,9 @@ function StepCell({ n, step, view, orgName, prevOrg, today, last, onComplete, on
         )}
       </div>
 
-      {isActive && (
+      {step.declineReason && view.kind !== 'done' && <p className="text-sm text-bad">Doctor declined: “{step.declineReason}”</p>}
+      {step.vendorStatus && view.kind !== 'done' && <p className="text-sm text-muted">Vendor status: {step.vendorStatus}</p>}
+      {isActive && !readOnly && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <Button variant="primary" onClick={onComplete}>Mark complete</Button>
           {step.escalatedAt

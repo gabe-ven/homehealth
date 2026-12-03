@@ -8,7 +8,8 @@ import { pickDose, reconcile } from '../lib/medReconcile'
 import { referralTaskTitle } from '../lib/referral'
 import { triageMessage } from '../lib/triage'
 import type {
-  AccessLogEntry, AppState, CheckedMedList, Medication, MedicationSource, Message, Order, Organization, Patient, Referral, Task,
+  AccessLogEntry, AppState, ApprovalRequest, CareAccess, CheckedMedList, IdentifierKind, InboundFax, Medication, MedicationSource, Message,
+  Order, Organization, Patient, PatientIdentifier, Referral, Task, Visit,
 } from '../types'
 
 /** The app date a fresh demo starts on. */
@@ -35,24 +36,47 @@ const shared = [
   'org-equipment', 'org-insurance', 'org-county',
 ]
 
+/** Made-up IDs in each organization's format. The Medicare numbers follow the public sample format, not real people. */
+const ids = (values: Record<IdentifierKind, string>): PatientIdentifier[] =>
+  (Object.entries(values) as [IdentifierKind, string][]).map(([kind, value]) => ({ kind, value, linked: true }))
+
 const patients: Patient[] = [
   {
     id: 'pt-john', name: 'John Smith', age: 78,
     condition: 'Stroke. New heart pill. Farmer.',
     dischargeDate: d(-14), caregiver: 'His wife (his only help)', conciergeName: CONCIERGE,
+    photo: '/patients/john-smith.jpg',
     organizationIds: [...shared, 'org-family-john'],
+    cbId: 'CB-000123', dob: '1948-03-14',
+    address: '4418 County Road 31, Fairbrook, CA 95999', familyConsent: true,
+    identifiers: ids({
+      hospital_mrn: 'H-4471920', home_health_id: 'HHA-20931', pharmacy_id: 'RX-558214',
+      medicare: '1EG4-TE5-MK73', insurance_member: 'PLN-88310427', county_case: 'CC-2026-0417',
+    }),
   },
   {
     id: 'pt-dorothy', name: 'Dorothy Hayes', age: 81,
     condition: 'Heart failure. Lives alone.',
     dischargeDate: d(-3), caregiver: 'Her daughter, by phone', conciergeName: CONCIERGE,
     organizationIds: [...shared, 'org-family-dorothy'],
+    cbId: 'CB-000124', dob: '1945-06-02',
+    address: '72 Larkspur Lane, Apt 3, Fairbrook, CA 95999', familyConsent: true,
+    identifiers: ids({
+      hospital_mrn: 'H-4502276', home_health_id: 'HHA-20977', pharmacy_id: 'RX-561390',
+      medicare: '3CX9-HN2-RW58', insurance_member: 'PLN-88342119', county_case: 'CC-2026-0452',
+    }),
   },
   {
     id: 'pt-luis', name: 'Luis Ortega', age: 69,
     condition: 'Foot wound. Diabetes.',
     dischargeDate: d(-9), caregiver: 'His son, on weekends', conciergeName: CONCIERGE,
     organizationIds: [...shared, 'org-family-luis'],
+    cbId: 'CB-000125', dob: '1957-09-21',
+    address: '1906 Mill Street, Fairbrook, CA 95999', familyConsent: false,
+    identifiers: ids({
+      hospital_mrn: 'H-4389041', home_health_id: 'HHA-20874', pharmacy_id: 'RX-549907',
+      medicare: '5DK2-AF7-JT14', insurance_member: 'PLN-88297654', county_case: 'CC-2026-0388',
+    }),
   },
 ]
 
@@ -71,7 +95,7 @@ const taskSeeds: TaskSeed[] = [
   ['t-09', 'pt-dorothy', 'Set up caregiver hours', 'org-county', 'County caseworker', 7, -2],
   // Luis Ortega
   ['t-10', 'pt-luis', 'Insurance approval for wound care visits', 'org-insurance', 'Plan reviewer', -3, -9],
-  ['t-11', 'pt-luis', 'Deliver wound care supplies', 'org-equipment', 'Vendor coordinator', 2, -6],
+  ['t-11', 'pt-luis', 'Deliver wound care supplies', 'org-equipment', 'Vendor coordinator', 2, -6, 'os-l2'],
   ['t-12', 'pt-luis', 'Teach son the dressing change', 'org-home-health', 'Home health RN', 5, -4],
   // Already closed: history for the Metrics page.
   ['t-h1', 'pt-john', 'Confirm discharge medications with pharmacy', 'org-pharmacy', 'Pharmacist', -11, -12, undefined, -11],
@@ -155,21 +179,28 @@ const referrals: Referral[] = [
 // The referral task's title always names what the record is missing.
 tasks.find((t) => t.id === 't-02')!.title = referralTaskTitle(referrals[0])
 
-const faxDate = (() => {
-  const [y, m, day] = d(-14).split('-')
+const faxDate = (offset: number) => {
+  const [y, m, day] = d(offset).split('-')
   return `${m}/${day}/${y}`
-})()
+}
 
-/** Sample faxes, keyed by referral id. Made up. The med list page never came through. */
-export const SAMPLE_FAXES: Record<string, string> = {
-  'ref-john': `FAX TRANSMISSION                                   PAGE 1 OF 2
+/**
+ * The intake fax inbox. Made up. Each fax is matched to a patient before it fills a referral.
+ * Fax 1 is John Smith's referral (the med list page never came through).
+ * Fax 2 is for a "Jon Smith" with a different date of birth and no record number: a possible match that needs review.
+ */
+const faxInbox: InboundFax[] = [
+  {
+    id: 'fax-1', receivedAt: `${d(-14)}T14:40`, status: 'new', patientId: null,
+    text: `FAX TRANSMISSION                                   PAGE 1 OF 2
 TO: Home Health Agency, Intake
 FROM: Hospital Case Management
-DATE: ${faxDate}  14:40
+DATE: ${faxDate(-14)}  14:40
 
 HOME HEALTH REFERRAL
 
 PATIENT: SMITH, JOHN          AGE: 78
+DOB: 03/14/1948               MRN: H-4471920
 DX: Stroke
 
 ORDERS: Skilled nursing visits and physical therapy at home.
@@ -186,7 +217,33 @@ CAREGIVER / SUPPORT: Wife at home. She is his only help.
 PHYSICIAN SIGNATURE: [illegible]
 
 --- PAGE 2 DID NOT TRANSMIT ---`,
-}
+  },
+  {
+    id: 'fax-2', receivedAt: `${d(-1)}T09:12`, status: 'new', patientId: null,
+    text: `FAX TRANSMISSION                                   PAGE 1 OF 1
+TO: Home Health Agency, Intake
+FROM: Hospital Case Management
+DATE: ${faxDate(-1)}  09:12
+
+HOME HEALTH REFERRAL
+
+PATIENT: SMITH, JON           AGE: 77
+DOB: 03/14/1949
+DX: Hip fracture
+
+ORDERS: Physical therapy at home three times a week.
+
+HOMEBOUND STATUS: Cannot walk outside or climb stairs
+without help after hip surgery.
+
+MEDICATIONS: Apixaban 2.5 mg twice daily; acetaminophen
+500 mg every 6 hours as needed.
+
+CAREGIVER / SUPPORT: Lives with his sister.
+
+PHYSICIAN SIGNATURE: [illegible]`,
+  },
+]
 
 type MedSeed = [source: MedicationSource, nameAsWritten: string, dose: string | null]
 const medSeeds: Record<string, MedSeed[]> = {
@@ -252,7 +309,62 @@ const orders: Order[] = [
       { at: `${d(-10)}T15:30`, text: 'Assessment complete. Sent to Family doctor for signature.' },
     ],
   },
+  {
+    // Luis's dressing supplies: ordered by the agency, now with the vendor (task t-11 tracks delivery).
+    id: 'ord-luis-supplies', patientId: 'pt-luis', item: 'Wound care supplies', orderDate: d(-6),
+    steps: [
+      { id: 'os-l1', organizationId: 'org-home-health', label: 'Order supplies', owner: 'Home health RN', allowedDays: 1, status: 'done', startedDate: d(-6), completedDate: d(-6), escalatedAt: null },
+      { id: 'os-l2', organizationId: 'org-equipment', label: 'Deliver to home', owner: 'Vendor coordinator', allowedDays: 7, status: 'in_progress', startedDate: d(-6), completedDate: null, escalatedAt: null, vendorStatus: 'Scheduled' },
+    ],
+    events: [
+      { at: `${d(-6)}T11:20`, text: 'Supplies ordered by Home health agency. Sent to Equipment vendor.' },
+    ],
+  },
 ]
+
+/** Approval requests waiting on the insurance plan. Documents are made up. */
+const approvals: ApprovalRequest[] = [
+  {
+    id: 'apr-john-wheelchair', patientId: 'pt-john', item: 'Fitted wheelchair', requestedBy: 'Home health agency', requestedDate: d(-10),
+    orderStepId: 'os-3', status: 'pending', decidedAt: null, decidedBy: null, reason: null,
+    documents: [
+      { name: 'Seating and mobility assessment', from: 'Home health RN', date: d(-10) },
+      { name: 'Physical therapy note: needs help to walk', from: 'Physical therapist', date: d(-11) },
+      { name: 'Wheelchair order', from: 'Family doctor (signature required)', date: d(-10) },
+    ],
+  },
+  {
+    id: 'apr-luis-wound', patientId: 'pt-luis', item: 'Wound care visits, 3 a week for 4 weeks', requestedBy: 'Home health agency', requestedDate: d(-9),
+    taskId: 't-10', status: 'pending', decidedAt: null, decidedBy: null, reason: null,
+    documents: [
+      { name: 'Wound photos and measurements', from: 'Home health RN', date: d(-8) },
+      { name: 'Home health plan of care', from: 'Home health agency', date: d(-9) },
+      { name: 'Discharge summary', from: 'Hospital', date: d(-9) },
+    ],
+  },
+]
+
+/** Upcoming visits, shown to the family. Made up. */
+const visits: Visit[] = [
+  { id: 'v-1', patientId: 'pt-john', at: `${d(1)}T13:00`, organizationId: 'org-home-health', who: 'Priya Nair, RN', what: 'Nurse visit: blood pressure and med check' },
+  { id: 'v-2', patientId: 'pt-john', at: `${d(3)}T10:00`, organizationId: 'org-therapy', who: 'Sam Okafor, PT', what: 'Physical therapy at home' },
+  { id: 'v-3', patientId: 'pt-john', at: `${d(8)}T09:30`, organizationId: 'org-family-doctor', who: 'Dr. Alan Brooks', what: 'Follow-up appointment at the clinic' },
+  { id: 'v-4', patientId: 'pt-dorothy', at: `${d(1)}T10:00`, organizationId: 'org-home-health', who: 'Priya Nair, RN', what: 'First nurse visit' },
+  { id: 'v-5', patientId: 'pt-luis', at: `${d(1)}T15:00`, organizationId: 'org-home-health', who: 'Priya Nair, RN', what: 'Wound care visit' },
+  { id: 'v-6', patientId: 'pt-luis', at: `${d(3)}T15:00`, organizationId: 'org-home-health', who: 'Priya Nair, RN', what: 'Wound care visit' },
+]
+
+/** Who to call at each organization. Made-up people and numbers. */
+export const CARE_TEAM_CONTACTS: Record<string, { person: string; phone: string }> = {
+  'org-hospital': { person: 'Dana Whitfield, case manager', phone: '(555) 010-0141' },
+  'org-family-doctor': { person: 'Dr. Alan Brooks', phone: '(555) 010-0152' },
+  'org-pharmacy': { person: 'Kevin Tran, PharmD', phone: '(555) 010-0163' },
+  'org-home-health': { person: 'Priya Nair, RN', phone: '(555) 010-0174' },
+  'org-therapy': { person: 'Sam Okafor, PT', phone: '(555) 010-0185' },
+  'org-equipment': { person: 'Rosa Medina', phone: '(555) 010-0196' },
+  'org-insurance': { person: 'Grace Kim, plan reviewer', phone: '(555) 010-0107' },
+  'org-county': { person: 'Terry Lund, caseworker', phone: '(555) 010-0118' },
+}
 
 type MsgSeed = [id: string, patientId: string, from: 'family' | 'concierge', author: string, body: string, sentAt: string, answeredAt?: string, replyTo?: string[]]
 const msgSeeds: MsgSeed[] = [
@@ -290,13 +402,29 @@ const accessLog: AccessLogEntry[] = logSeeds.map(([id, patientId, at, actor, act
   id, patientId, at, actor, action, reason, kind: action.startsWith('Viewed') ? 'view' : 'change', prevHash: null, hash: null,
 }))
 
+/**
+ * Who is on each patient's care team today: an organization has access once it has work on the case
+ * (a task or an order step). Dorothy has no equipment, so the vendor can't open her record.
+ * Family access is on for every family; it still needs the patient's consent (Luis's isn't on file).
+ */
+function careAccess(): CareAccess[] {
+  return patients.flatMap((p) => p.organizationIds.map((orgId) => {
+    const org = organizations.find((o) => o.id === orgId)!
+    const hasWork = tasks.some((t) => t.patientId === p.id && t.organizationId === orgId)
+      || orders.some((o) => o.patientId === p.id && o.steps.some((s) => s.organizationId === orgId))
+    const active = org.kind === 'family' || hasWork
+    return { patientId: p.id, organizationId: orgId, active, changedAt: `${p.dischargeDate}T09:00`, note: active ? 'On the care team since discharge' : 'Not on the care team' }
+  }))
+}
+
 export function createSeedState(): AppState {
   // structuredClone so a reset never shares objects with the previous state.
   const state: AppState = structuredClone({
-    version: 10,
+    version: 13,
     today: DEMO_START,
-    organizations, patients, tasks, referrals, medications, medLists, orders, messages, accessLog,
+    organizations, patients, tasks, referrals, medications, medLists, orders, messages, accessLog, faxInbox,
     history: [], seenNotifications: [],
+    currentRole: 'concierge', unlocked: {}, careAccess: careAccess(), visits, approvals, medChecks: [],
   })
   // The week before the demo starts, rebuilt from the seed data so the charts open with history.
   state.history = seedHistory(state)

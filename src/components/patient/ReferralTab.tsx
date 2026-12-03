@@ -1,38 +1,42 @@
-import { useMemo } from 'react'
-import { SAMPLE_FAXES } from '../../data/seed'
+import { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { formatDateTime, formatLong } from '../../lib/date'
 import { parseFax } from '../../lib/faxParser'
+import { matchPatient, readFaxIdentity, type FieldResult, type MatchLevel } from '../../lib/identity'
 import { isListStale, matchName } from '../../lib/medReconcile'
 import { hasPiece, missingPieces, REFERRAL_PIECES } from '../../lib/referral'
 import { useAppStore } from '../../store/AppStore'
-import type { Patient, Referral, ReferralPiece } from '../../types'
+import type { InboundFax, Patient, Referral, ReferralPiece } from '../../types'
+import { useToast } from '../Toast'
 import { Button, Placeholder, StatusLabel, Tag } from '../ui'
 
-export function ReferralTab({ patient }: { patient: Patient }) {
+/** readOnly: shown to roles that may see the referral but not change it (e.g. the home health nurse). */
+export function ReferralTab({ patient, readOnly = false }: { patient: Patient; readOnly?: boolean }) {
   const { state } = useAppStore()
   const referral = state.referrals.find((r) => r.patientId === patient.id)
   if (!referral) {
     return <Placeholder title="No referral on file">This patient has no home health referral yet.</Placeholder>
   }
-  return <ReferralEditor referral={referral} />
+  return <ReferralEditor referral={referral} patient={patient} readOnly={readOnly} />
 }
 
-function ReferralEditor({ referral }: { referral: Referral }) {
-  const { state, setReferralPiece, importFax, sendReferral } = useAppStore()
+function ReferralEditor({ referral, patient, readOnly }: { referral: Referral; patient: Patient; readOnly: boolean }) {
+  const { state, setReferralPiece, sendReferral } = useAppStore()
   const org = (id: string) => state.organizations.find((o) => o.id === id)?.name ?? id
   const missing = missingPieces(referral)
   const sent = !!referral.sentAt
-  const sampleFax = SAMPLE_FAXES[referral.id]
+  // Faxes in the intake inbox that haven't been matched to anyone yet.
+  const inbox = state.faxInbox.filter((f) => f.status === 'new')
+  const canImport = !readOnly && !sent && inbox.length > 0
+  const [matching, setMatching] = useState(false)
   const parsed = useMemo(() => (referral.faxText ? parseFax(referral.faxText) : null), [referral.faxText])
   const meds = state.medications.filter((m) => m.patientId === referral.patientId)
   // Use the checked list only while it still matches the source lists.
   const savedList = state.medLists.find((l) => l.patientId === referral.patientId)
   const checkedList = savedList && !isListStale(savedList, meds) ? savedList : null
 
-  const onImport = () => {
-    if (!sampleFax) return
-    importFax(referral.id, sampleFax, parseFax(sampleFax))
-  }
+  // Importing starts with the "Match patient" step; the fax fills the form only after a match is confirmed.
+  const onImport = () => setMatching(true)
 
   // Prefer the reconciled checked list; fall back to the hospital record's lines.
   const insertMedList = () => {
@@ -89,10 +93,10 @@ function ReferralEditor({ referral }: { referral: Referral }) {
                   id={`piece-${p.key}`}
                   value={referral.pieces[p.key] ?? ''}
                   missing={!ok}
-                  disabled={sent}
+                  disabled={sent || readOnly}
                   onChange={(v) => setReferralPiece(referral.id, p.key as ReferralPiece, v)}
                 />
-                {p.key === 'checkedMedList' && !ok && !sent && meds.length > 0 && (
+                {p.key === 'checkedMedList' && !ok && !sent && !readOnly && meds.length > 0 && (
                   <button type="button" onClick={insertMedList} className="mt-1.5 text-sm text-accent hover:underline">
                     {checkedList ? 'Insert checked med list' : 'Insert med list from hospital record'}
                   </button>
@@ -108,21 +112,144 @@ function ReferralEditor({ referral }: { referral: Referral }) {
               : missing.length ? `Send is blocked until all 4 pieces are complete. Missing: ${missing.map((m) => m.label.toLowerCase()).join(', ')}.`
               : 'All 4 pieces complete.'}
           </p>
-          <div className="flex gap-2">
-            {sampleFax && !sent && (
-              <Button onClick={onImport} disabled={!!referral.faxText}>
-                {referral.faxText ? 'Fax imported' : 'Import faxed referral'}
+          {!readOnly && <div className="flex gap-2">
+            {!sent && (referral.faxText || inbox.length > 0) && (
+              <Button onClick={onImport} disabled={!canImport || matching}>
+                {!referral.faxText ? 'Import faxed referral' : inbox.length ? `Match next fax (${inbox.length})` : 'Fax imported'}
               </Button>
             )}
             <Button variant="primary" disabled={sent || missing.length > 0} onClick={() => sendReferral(referral.id)}>
               {sent ? 'Sent' : 'Send to agency'}
             </Button>
-          </div>
+          </div>}
         </footer>
       </section>
 
-      <FaxPanel referral={referral} parsed={parsed} canImport={!!sampleFax && !sent} onImport={onImport} />
+      {matching && canImport
+        ? <MatchPatientStep patient={patient} inbox={inbox} onClose={() => setMatching(false)} />
+        : <FaxPanel referral={referral} parsed={parsed} canImport={canImport} onImport={onImport} />}
     </div>
+  )
+}
+
+const LEVEL_BORDER: Record<MatchLevel, string> = { high: 'border-l-ok', review: 'border-l-warn', none: 'border-l-line-strong' }
+
+const RESULT: Record<FieldResult, [tone: 'ok' | 'warn' | 'bad' | 'gray', label: string]> = {
+  match: ['ok', 'Match'], similar: ['warn', 'Similar'], differs: ['bad', 'Differs'], missing: ['gray', 'Missing'],
+}
+
+/**
+ * Step 1 of an import: compare the fax's name, date of birth and hospital record number with every patient,
+ * and have the concierge confirm who it is for before anything is filled in.
+ */
+function MatchPatientStep({ patient, inbox, onClose }: { patient: Patient; inbox: InboundFax[]; onClose: () => void }) {
+  const { state, linkFax, createPatientFromFax } = useAppStore()
+  const { toast } = useToast()
+  const navigate = useNavigate()
+  const [faxId, setFaxId] = useState(inbox[0].id)
+  const fax = inbox.find((f) => f.id === faxId) ?? inbox[0]
+  const identity = readFaxIdentity(fax.text)
+  const match = matchPatient(identity, state.patients)
+  const other = match.patient && match.patient.id !== patient.id ? match.patient : null
+  const [lead, ...rest] = match.summary.split(/:\s/)
+
+  const link = (to: Patient) => {
+    linkFax(fax.id, to.id, match.level === 'high'
+      ? match.summary
+      : `Concierge reviewed and confirmed the same person. ${match.summary.replace(/^[^:]+:\s*/, '')}`)
+    toast(`Fax linked to ${to.name}, ${to.cbId}. Logged in the access log.`)
+    onClose()
+    // Only the concierge workspace has every patient's page; other roles stay on the record they looked up.
+    if (to.id !== patient.id && state.currentRole === 'concierge') navigate(`/patients/${to.id}/referral`)
+  }
+  const createNew = () => {
+    const reason = match.patient
+      ? `Concierge reviewed possible match with ${match.patient.name}, ${match.patient.cbId}, and kept them separate`
+      : 'No existing patient matched'
+    const id = createPatientFromFax(fax.id, reason)
+    toast(`New patient created from the fax for ${identity.name ?? 'this patient'}. Logged in the access log.`)
+    onClose()
+    if (state.currentRole === 'concierge') navigate(`/patients/${id}/referral`)
+  }
+
+  return (
+    <section className="overflow-hidden card" aria-label="Match patient">
+      <header className="border-b bg-panel px-4 py-3">
+        <h2 className="text-sm font-semibold text-navy">Match patient</h2>
+        <p className="text-sm text-muted">Confirm who this fax is for before it fills the referral.</p>
+      </header>
+
+      <fieldset className="border-b px-4 py-3">
+        <legend className="sr-only">Fax to match</legend>
+        <p className="mb-1.5 text-[12px] text-muted">Fax inbox · {inbox.length} waiting</p>
+        <div className="grid gap-1.5">
+          {inbox.map((f) => {
+            const idn = readFaxIdentity(f.text)
+            return (
+              <label key={f.id} className={`flex cursor-pointer items-center gap-2.5 rounded-md border px-3 py-2 text-sm ${
+                f.id === fax.id ? 'border-accent bg-tint' : 'hover:bg-panel'}`}>
+                <input type="radio" name="fax" checked={f.id === fax.id} onChange={() => setFaxId(f.id)} className="accent-accent" />
+                <span className="mono font-medium">{idn.nameAsWritten ?? 'Name unreadable'}</span>
+                <span className="ml-auto text-[12px] text-muted">Received {formatDateTime(f.receivedAt)}</span>
+              </label>
+            )
+          })}
+        </div>
+      </fieldset>
+
+      <div role="status" className={`border-b border-l-4 px-4 py-3 text-sm ${LEVEL_BORDER[match.level]}`}>
+        <p className="text-[12px] text-muted">Match confidence</p>
+        <p><b className="font-semibold">{lead}:</b> {rest.join(': ')}</p>
+      </div>
+
+      {match.checks.length > 0 && (
+        <table className="w-full border-collapse text-sm">
+          <thead>
+            <tr className="text-left text-[12px] text-muted">
+              <th className="border-b px-4 py-2 font-medium">Compared</th>
+              <th className="border-b px-2 py-2 font-medium">On fax</th>
+              <th className="border-b px-2 py-2 font-medium">{match.patient!.cbId}</th>
+              <th className="border-b px-4 py-2" />
+            </tr>
+          </thead>
+          <tbody>
+            {match.checks.map((c) => {
+              const [tone, label] = RESULT[c.result]
+              return (
+                <tr key={c.field}>
+                  <td className="border-b px-4 py-2">{c.label}</td>
+                  <td className="mono border-b px-2 py-2">{c.fax ?? <span className="font-sans text-subtle">Not on fax</span>}</td>
+                  <td className="mono border-b px-2 py-2">{c.record ?? <span className="font-sans text-subtle">Not on file</span>}</td>
+                  <td className="border-b px-4 py-2 text-right"><Tag tone={tone}>{label}</Tag></td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      )}
+
+      {other && (
+        <p className="border-b px-4 py-2.5 text-sm text-muted">
+          This fax looks like it is for {other.name}, not {patient.name}.
+        </p>
+      )}
+
+      <footer className="flex flex-wrap items-center justify-end gap-2 bg-panel px-4 py-3">
+        <Button variant="ghost" onClick={onClose}>Cancel</Button>
+        {match.level === 'high' && match.patient && (
+          <Button variant="primary" onClick={() => link(match.patient!)}>
+            {other ? `Link to ${other.name}` : 'Confirm match and fill referral'}
+          </Button>
+        )}
+        {match.level === 'review' && match.patient && (
+          <>
+            <Button onClick={createNew}>Create new patient</Button>
+            <Button variant="primary" onClick={() => link(match.patient!)}>Link to {match.patient.name}</Button>
+          </>
+        )}
+        {match.level === 'none' && <Button variant="primary" onClick={createNew}>Create new patient</Button>}
+      </footer>
+    </section>
   )
 }
 
