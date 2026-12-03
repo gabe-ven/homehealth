@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { formatDateTime, formatLong } from '../../lib/date'
 import { parseFax } from '../../lib/faxParser'
 import { matchPatient, readFaxIdentity, type FieldResult, type MatchLevel } from '../../lib/identity'
+import { can, canDo } from '../../lib/permissions'
 import { isListStale, matchName } from '../../lib/medReconcile'
 import { hasPiece, missingPieces, REFERRAL_PIECES } from '../../lib/referral'
 import { useAppStore } from '../../store/AppStore'
@@ -10,30 +11,62 @@ import type { InboundFax, Patient, Referral, ReferralPiece } from '../../types'
 import { useToast } from '../Toast'
 import { Button, Placeholder, StatusLabel, Tag } from '../ui'
 
-/** readOnly: shown to roles that may see the referral but not change it (e.g. the home health nurse). */
-export function ReferralTab({ patient, readOnly = false }: { patient: Patient; readOnly?: boolean }) {
+/** Roles without the editReferral action (e.g. the home health nurse) get plain text: no fields, no fax import. */
+export function ReferralTab({ patient }: { patient: Patient }) {
   const { state } = useAppStore()
   const referral = state.referrals.find((r) => r.patientId === patient.id)
   if (!referral) {
     return <Placeholder title="No referral on file">This patient has no home health referral yet.</Placeholder>
   }
-  return <ReferralEditor referral={referral} patient={patient} readOnly={readOnly} />
+  if (!canDo(state.currentRole, 'editReferral')) return <ReferralReadOnly referral={referral} />
+  return <ReferralEditor referral={referral} patient={patient} />
 }
 
-function ReferralEditor({ referral, patient, readOnly }: { referral: Referral; patient: Patient; readOnly: boolean }) {
+function ReferralReadOnly({ referral }: { referral: Referral }) {
+  const { state } = useAppStore()
+  const org = (id: string) => state.organizations.find((o) => o.id === id)?.name ?? id
+  const missing = missingPieces(referral)
+  return (
+    <section className="overflow-hidden card" aria-label="Referral">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
+        <div>
+          <h2 className="text-sm font-semibold text-navy">Home health referral</h2>
+          <p className="text-sm text-muted">
+            {org(referral.fromOrganizationId)} → {org(referral.toOrganizationId)} · {referral.sentAt ? `Sent ${formatDateTime(referral.sentAt)}` : `Created ${formatLong(referral.createdDate)}, not sent yet`}
+          </p>
+        </div>
+        <Tag tone="gray">Read only</Tag>
+      </header>
+      <dl>
+        {REFERRAL_PIECES.map((p) => (
+          <div key={p.key} className="grid gap-1 border-b px-4 py-3 last:border-b-0 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-4">
+            <dt className="text-sm font-medium">{p.label}</dt>
+            <dd className="text-sm">{referral.pieces[p.key]?.trim() || <Tag tone="bad">Missing</Tag>}</dd>
+          </div>
+        ))}
+      </dl>
+      {missing.length > 0 && (
+        <p className="border-t bg-panel px-4 py-2 text-[13px] text-muted">The hospital is still completing this referral.</p>
+      )}
+    </section>
+  )
+}
+
+function ReferralEditor({ referral, patient }: { referral: Referral; patient: Patient }) {
   const { state, setReferralPiece, sendReferral } = useAppStore()
   const org = (id: string) => state.organizations.find((o) => o.id === id)?.name ?? id
   const missing = missingPieces(referral)
   const sent = !!referral.sentAt
   // Faxes in the intake inbox that haven't been matched to anyone yet.
   const inbox = state.faxInbox.filter((f) => f.status === 'new')
-  const canImport = !readOnly && !sent && inbox.length > 0
+  const canImport = !sent && inbox.length > 0
   const [matching, setMatching] = useState(false)
   const parsed = useMemo(() => (referral.faxText ? parseFax(referral.faxText) : null), [referral.faxText])
   const meds = state.medications.filter((m) => m.patientId === referral.patientId)
   // Use the checked list only while it still matches the source lists.
   const savedList = state.medLists.find((l) => l.patientId === referral.patientId)
-  const checkedList = savedList && !isListStale(savedList, meds) ? savedList : null
+  // Roles without the Med list section (the hospital) may insert only their own hospital record's lines.
+  const checkedList = can(state.currentRole, 'meds') && savedList && !isListStale(savedList, meds) ? savedList : null
 
   // Importing starts with the "Match patient" step; the fax fills the form only after a match is confirmed.
   const onImport = () => setMatching(true)
@@ -51,7 +84,8 @@ function ReferralEditor({ referral, patient, readOnly }: { referral: Referral; p
   }
 
   return (
-    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+    // Sized by its container, so it stacks inside the stakeholder view's main column and splits in the wide workspace.
+    <div className="@container"><div className="grid items-start gap-6 @4xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <section className="overflow-hidden card" aria-label="Referral">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
           <div>
@@ -93,10 +127,10 @@ function ReferralEditor({ referral, patient, readOnly }: { referral: Referral; p
                   id={`piece-${p.key}`}
                   value={referral.pieces[p.key] ?? ''}
                   missing={!ok}
-                  disabled={sent || readOnly}
+                  disabled={sent}
                   onChange={(v) => setReferralPiece(referral.id, p.key as ReferralPiece, v)}
                 />
-                {p.key === 'checkedMedList' && !ok && !sent && !readOnly && meds.length > 0 && (
+                {p.key === 'checkedMedList' && !ok && !sent && meds.length > 0 && (
                   <button type="button" onClick={insertMedList} className="mt-1.5 text-sm text-accent hover:underline">
                     {checkedList ? 'Insert checked med list' : 'Insert med list from hospital record'}
                   </button>
@@ -112,7 +146,7 @@ function ReferralEditor({ referral, patient, readOnly }: { referral: Referral; p
               : missing.length ? `Send is blocked until all 4 pieces are complete. Missing: ${missing.map((m) => m.label.toLowerCase()).join(', ')}.`
               : 'All 4 pieces complete.'}
           </p>
-          {!readOnly && <div className="flex gap-2">
+          <div className="flex gap-2">
             {!sent && (referral.faxText || inbox.length > 0) && (
               <Button onClick={onImport} disabled={!canImport || matching}>
                 {!referral.faxText ? 'Import faxed referral' : inbox.length ? `Match next fax (${inbox.length})` : 'Fax imported'}
@@ -121,14 +155,14 @@ function ReferralEditor({ referral, patient, readOnly }: { referral: Referral; p
             <Button variant="primary" disabled={sent || missing.length > 0} onClick={() => sendReferral(referral.id)}>
               {sent ? 'Sent' : 'Send to agency'}
             </Button>
-          </div>}
+          </div>
         </footer>
       </section>
 
       {matching && canImport
         ? <MatchPatientStep patient={patient} inbox={inbox} onClose={() => setMatching(false)} />
         : <FaxPanel referral={referral} parsed={parsed} canImport={canImport} onImport={onImport} />}
-    </div>
+    </div></div>
   )
 }
 

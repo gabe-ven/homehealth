@@ -44,6 +44,20 @@ export interface Patient {
   address: string
   /** The patient's consent for family access is on file. */
   familyConsent: boolean
+  /** Facts each role's snapshot draws on. Made up. */
+  care: CareDetails
+}
+
+export interface CareDetails {
+  dischargeUnit: string
+  attending: string
+  allergies: string
+  prescriber: string
+  plan: { name: string; coverage: string }
+  /** Who takes deliveries at the home. */
+  deliveryContact: { name: string; phone: string } | null
+  /** When the home health nurse completed the first visit (due 48 hours after discharge). */
+  firstVisitAt: ISODateTime | null
 }
 
 /** Who is using the app. The concierge sees everything; every other role sees only its own sections. */
@@ -59,6 +73,10 @@ export interface CareAccess {
   /** When access last changed. */
   changedAt: ISODateTime
   note: string
+  /** When the organization joined the care team (null if it never has). */
+  since: ISODateTime | null
+  /** When its access ended (null while active or if it never had access). */
+  endedAt: ISODateTime | null
 }
 
 export interface Visit {
@@ -68,6 +86,9 @@ export interface Visit {
   organizationId: string
   who: string
   what: string
+  /** The first home health visit, due within 48 hours of discharge. */
+  first?: boolean
+  completedAt?: ISODateTime | null
 }
 
 /** A request the insurance plan approves or denies, with what was sent to support it. */
@@ -77,7 +98,10 @@ export interface ApprovalRequest {
   item: string
   requestedBy: string
   requestedDate: ISODate
-  documents: { name: string; from: string; date: ISODate }[]
+  /** standard: decision due within 7 calendar days of a complete request. urgent: within 72 hours. */
+  urgency: 'standard' | 'urgent'
+  /** A document tied to an order step arrives when that step is done (e.g. the doctor's signed order). */
+  documents: { name: string; from: string; date: ISODate; requiresStepId?: string }[]
   /** The order step this approval is (the approval step of an equipment order). */
   orderStepId?: string
   /** Or the task that tracks it, for approvals outside an order. */
@@ -225,6 +249,8 @@ export interface Order {
   id: string
   patientId: string
   item: string
+  /** What the order is and why, shown to the signing doctor. */
+  detail?: { what: string; reason: string; notes: { text: string; from: string; date: ISODate }[] }
   orderDate: ISODate
   steps: OrderStep[]
   events: OrderEvent[]
@@ -280,7 +306,7 @@ export interface DaySnapshot {
 
 export interface AppState {
   /** Bump when the shape changes so stale localStorage is discarded. */
-  version: 13
+  version: 15
   /** The app's current date. "Simulate +1 day" advances it. */
   today: ISODate
   organizations: Organization[]

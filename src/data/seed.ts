@@ -49,6 +49,11 @@ const patients: Patient[] = [
     organizationIds: [...shared, 'org-family-john'],
     cbId: 'CB-000123', dob: '1948-03-14',
     address: '4418 County Road 31, Fairbrook, CA 95999', familyConsent: true,
+    care: {
+      dischargeUnit: '4 West, Stroke unit', attending: 'Dr. Helen Park', allergies: 'None known',
+      prescriber: 'Dr. Alan Brooks, Brooks Family Medicine', plan: { name: 'Golden Valley Health Plan', coverage: 'Medicare Advantage HMO' },
+      deliveryContact: { name: 'Ellen Smith (his wife)', phone: '(555) 010-0190' }, firstVisitAt: `${d(-12)}T14:00`,
+    },
     identifiers: ids({
       hospital_mrn: 'H-4471920', home_health_id: 'HHA-20931', pharmacy_id: 'RX-558214',
       medicare: '1EG4-TE5-MK73', insurance_member: 'PLN-88310427', county_case: 'CC-2026-0417',
@@ -61,6 +66,11 @@ const patients: Patient[] = [
     organizationIds: [...shared, 'org-family-dorothy'],
     cbId: 'CB-000124', dob: '1945-06-02',
     address: '72 Larkspur Lane, Apt 3, Fairbrook, CA 95999', familyConsent: true,
+    care: {
+      dischargeUnit: '3 East, Cardiac step-down', attending: 'Dr. Raj Menon', allergies: 'Penicillin (rash)',
+      prescriber: 'Dr. Alan Brooks, Brooks Family Medicine', plan: { name: 'Golden Valley Health Plan', coverage: 'Medicare Advantage HMO' },
+      deliveryContact: { name: 'Carol Hayes (her daughter)', phone: '(555) 010-0191' }, firstVisitAt: null,
+    },
     identifiers: ids({
       hospital_mrn: 'H-4502276', home_health_id: 'HHA-20977', pharmacy_id: 'RX-561390',
       medicare: '3CX9-HN2-RW58', insurance_member: 'PLN-88342119', county_case: 'CC-2026-0452',
@@ -73,6 +83,11 @@ const patients: Patient[] = [
     organizationIds: [...shared, 'org-family-luis'],
     cbId: 'CB-000125', dob: '1957-09-21',
     address: '1906 Mill Street, Fairbrook, CA 95999', familyConsent: false,
+    care: {
+      dischargeUnit: '5 South, Surgical', attending: 'Dr. Mark Ellison', allergies: 'Sulfa drugs (hives)',
+      prescriber: 'Dr. Alan Brooks, Brooks Family Medicine', plan: { name: 'Golden Valley Health Plan', coverage: 'Medi-Cal managed care' },
+      deliveryContact: { name: 'Marco Ortega (his son, weekends)', phone: '(555) 010-0192' }, firstVisitAt: `${d(-7)}T11:00`,
+    },
     identifiers: ids({
       hospital_mrn: 'H-4389041', home_health_id: 'HHA-20874', pharmacy_id: 'RX-549907',
       medicare: '5DK2-AF7-JT14', insurance_member: 'PLN-88297654', county_case: 'CC-2026-0388',
@@ -90,7 +105,8 @@ const taskSeeds: TaskSeed[] = [
   ['t-05', 'pt-john', 'Insurance approval for fitted wheelchair', 'org-insurance', 'Plan reviewer', 5, -12, 'os-3'],
   ['t-06', 'pt-john', 'Confirm physical therapy visit schedule', 'org-therapy', 'Physical therapist', 4, -2],
   // Dorothy Hayes
-  ['t-07', 'pt-dorothy', 'Schedule first home health visit', 'org-home-health', 'Intake coordinator', -1, -3],
+  // Due 48 hours after discharge. The nurse's "Mark first visit complete" closes it.
+  ['t-07', 'pt-dorothy', 'First home health visit (due 48 hours after discharge)', 'org-home-health', 'Home health RN', -1, -3, 'firstvisit-pt-dorothy'],
   ['t-08', 'pt-dorothy', 'Send discharge summary to family doctor', 'org-hospital', 'Hospital case manager', 2, -3],
   ['t-09', 'pt-dorothy', 'Set up caregiver hours', 'org-county', 'County caseworker', 7, -2],
   // Luis Ortega
@@ -298,6 +314,14 @@ const medLists: CheckedMedList[] = [{
 const orders: Order[] = [
   {
     id: 'ord-john-wheelchair', patientId: 'pt-john', item: 'Fitted wheelchair', orderDate: d(-11),
+    detail: {
+      what: 'Fitted manual wheelchair with pressure-relief seat cushion',
+      reason: 'PT assessment: needs help to walk after stroke; homebound',
+      notes: [
+        { text: 'Seating and mobility assessment: 18-inch seat, pressure-relief cushion, swing-away footrests.', from: 'Home health RN', date: d(-10) },
+        { text: 'Walks about 10 feet with one person helping. High fall risk. Cannot leave home without help.', from: 'Physical therapist', date: d(-11) },
+      ],
+    },
     steps: [
       { id: 'os-1', organizationId: 'org-home-health', label: 'Assessment and order', owner: 'Home health RN', allowedDays: 2, status: 'done', startedDate: d(-11), completedDate: d(-10), escalatedAt: null },
       { id: 'os-2', organizationId: 'org-family-doctor', label: 'Signature on order', owner: "Doctor's office staff", allowedDays: 3, status: 'in_progress', startedDate: d(-10), completedDate: null, escalatedAt: null },
@@ -312,6 +336,11 @@ const orders: Order[] = [
   {
     // Luis's dressing supplies: ordered by the agency, now with the vendor (task t-11 tracks delivery).
     id: 'ord-luis-supplies', patientId: 'pt-luis', item: 'Wound care supplies', orderDate: d(-6),
+    detail: {
+      what: 'Foam dressings, saline and gauze: 4-week supply',
+      reason: 'Foot wound care three times a week',
+      notes: [{ text: 'Dressing changed every other day; son taught on weekends.', from: 'Home health RN', date: d(-6) }],
+    },
     steps: [
       { id: 'os-l1', organizationId: 'org-home-health', label: 'Order supplies', owner: 'Home health RN', allowedDays: 1, status: 'done', startedDate: d(-6), completedDate: d(-6), escalatedAt: null },
       { id: 'os-l2', organizationId: 'org-equipment', label: 'Deliver to home', owner: 'Vendor coordinator', allowedDays: 7, status: 'in_progress', startedDate: d(-6), completedDate: null, escalatedAt: null, vendorStatus: 'Scheduled' },
@@ -326,16 +355,17 @@ const orders: Order[] = [
 const approvals: ApprovalRequest[] = [
   {
     id: 'apr-john-wheelchair', patientId: 'pt-john', item: 'Fitted wheelchair', requestedBy: 'Home health agency', requestedDate: d(-10),
-    orderStepId: 'os-3', status: 'pending', decidedAt: null, decidedBy: null, reason: null,
+    orderStepId: 'os-3', urgency: 'standard', status: 'pending', decidedAt: null, decidedBy: null, reason: null,
     documents: [
       { name: 'Seating and mobility assessment', from: 'Home health RN', date: d(-10) },
       { name: 'Physical therapy note: needs help to walk', from: 'Physical therapist', date: d(-11) },
-      { name: 'Wheelchair order', from: 'Family doctor (signature required)', date: d(-10) },
+      // Arrives when the family doctor signs (order step os-2).
+      { name: 'Signed wheelchair order', from: 'Family doctor', date: d(-10), requiresStepId: 'os-2' },
     ],
   },
   {
     id: 'apr-luis-wound', patientId: 'pt-luis', item: 'Wound care visits, 3 a week for 4 weeks', requestedBy: 'Home health agency', requestedDate: d(-9),
-    taskId: 't-10', status: 'pending', decidedAt: null, decidedBy: null, reason: null,
+    taskId: 't-10', urgency: 'standard', status: 'pending', decidedAt: null, decidedBy: null, reason: null,
     documents: [
       { name: 'Wound photos and measurements', from: 'Home health RN', date: d(-8) },
       { name: 'Home health plan of care', from: 'Home health agency', date: d(-9) },
@@ -349,7 +379,7 @@ const visits: Visit[] = [
   { id: 'v-1', patientId: 'pt-john', at: `${d(1)}T13:00`, organizationId: 'org-home-health', who: 'Priya Nair, RN', what: 'Nurse visit: blood pressure and med check' },
   { id: 'v-2', patientId: 'pt-john', at: `${d(3)}T10:00`, organizationId: 'org-therapy', who: 'Sam Okafor, PT', what: 'Physical therapy at home' },
   { id: 'v-3', patientId: 'pt-john', at: `${d(8)}T09:30`, organizationId: 'org-family-doctor', who: 'Dr. Alan Brooks', what: 'Follow-up appointment at the clinic' },
-  { id: 'v-4', patientId: 'pt-dorothy', at: `${d(1)}T10:00`, organizationId: 'org-home-health', who: 'Priya Nair, RN', what: 'First nurse visit' },
+  { id: 'v-4', patientId: 'pt-dorothy', at: `${d(1)}T10:00`, organizationId: 'org-home-health', who: 'Priya Nair, RN', what: 'First nurse visit', first: true },
   { id: 'v-5', patientId: 'pt-luis', at: `${d(1)}T15:00`, organizationId: 'org-home-health', who: 'Priya Nair, RN', what: 'Wound care visit' },
   { id: 'v-6', patientId: 'pt-luis', at: `${d(3)}T15:00`, organizationId: 'org-home-health', who: 'Priya Nair, RN', what: 'Wound care visit' },
 ]
@@ -403,24 +433,27 @@ const accessLog: AccessLogEntry[] = logSeeds.map(([id, patientId, at, actor, act
 }))
 
 /**
- * Who is on each patient's care team today: an organization has access once it has work on the case
- * (a task or an order step). Dorothy has no equipment, so the vendor can't open her record.
+ * Who is on each patient's care team today. Dorothy has no equipment, so the vendor can't open her record.
  * Family access is on for every family; it still needs the patient's consent (Luis's isn't on file).
  */
+/** On every patient's care team from discharge. Equipment, therapy and the county program join when they have work. */
+const CORE_TEAM: Organization['kind'][] = ['hospital', 'family_doctor', 'pharmacy', 'home_health', 'insurance', 'family']
+
 function careAccess(): CareAccess[] {
   return patients.flatMap((p) => p.organizationIds.map((orgId) => {
     const org = organizations.find((o) => o.id === orgId)!
     const hasWork = tasks.some((t) => t.patientId === p.id && t.organizationId === orgId)
       || orders.some((o) => o.patientId === p.id && o.steps.some((s) => s.organizationId === orgId))
-    const active = org.kind === 'family' || hasWork
-    return { patientId: p.id, organizationId: orgId, active, changedAt: `${p.dischargeDate}T09:00`, note: active ? 'On the care team since discharge' : 'Not on the care team' }
+    const active = CORE_TEAM.includes(org.kind) || hasWork
+    const at = `${p.dischargeDate}T09:00`
+    return { patientId: p.id, organizationId: orgId, active, changedAt: at, since: active ? at : null, endedAt: null, note: active ? 'On the care team since discharge' : 'Not on the care team' }
   }))
 }
 
 export function createSeedState(): AppState {
   // structuredClone so a reset never shares objects with the previous state.
   const state: AppState = structuredClone({
-    version: 13,
+    version: 15,
     today: DEMO_START,
     organizations, patients, tasks, referrals, medications, medLists, orders, messages, accessLog, faxInbox,
     history: [], seenNotifications: [],

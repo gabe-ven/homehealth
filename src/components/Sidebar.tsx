@@ -1,6 +1,6 @@
 import { ArrowRight, Building2, ChartColumn, Inbox, MessageSquareText, Search, ShieldCheck, Smartphone, User, Users, type LucideIcon } from 'lucide-react'
 import { Link, NavLink } from 'react-router-dom'
-import { canOpenRecord, roleById, youCanSee } from '../lib/permissions'
+import { canOpenRecord, roleById } from '../lib/permissions'
 import { useAppStore } from '../store/AppStore'
 import { countByStatus, openTaskRows } from '../store/selectors'
 import { Logo } from './Logo'
@@ -40,7 +40,7 @@ function StakeholderSidebar() {
         <div className="rounded-2xl bg-d-bg p-4">
           <p className="text-sm font-semibold text-d-navy">{role.person}</p>
           <p className="text-[13px] text-d-muted">{role.label} · {role.orgName}</p>
-          <p className="mt-2 text-[12px] text-d-muted"><span className="font-medium text-d-navy">You can see:</span> {youCanSee(role.id)}</p>
+          <p className="mt-2 text-[12px] text-d-muted">You see only what your role needs.</p>
         </div>
         <p className="mt-3 px-1 text-[11.5px] text-d-muted">UC Davis MGT 120 · Team 6</p>
       </div>

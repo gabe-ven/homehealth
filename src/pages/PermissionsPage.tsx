@@ -1,6 +1,6 @@
 import { Card, PageHeader, Tag } from '../components/ui'
 import { formatShort, formatTime } from '../lib/date'
-import { PERMISSIONS, ROLES, SECTIONS, type Grant } from '../lib/permissions'
+import { ACTION_LABEL, PERMISSIONS, RECORD_ACTIONS, ROLES, SECTIONS, SNAPSHOT, SNAPSHOT_LABEL, type Grant } from '../lib/permissions'
 import { useAppStore } from '../store/AppStore'
 
 const th = 'border-b px-3 py-2 text-left align-bottom text-[12px] font-medium text-muted'
@@ -10,7 +10,12 @@ function GrantCell({ grant }: { grant: Grant | undefined }) {
   if (!grant) return <span className="text-subtle">—</span>
   if (grant.level === 'edit') return <Tag tone="accent">Edit</Tag>
   if (grant.level === 'read') return <Tag tone="gray">Read</Tag>
-  return <Tag tone="navy">{grant.can}</Tag>
+  return (
+    <span className="flex flex-col items-start gap-1">
+      <Tag tone="gray">Read</Tag>
+      {grant.actions?.map((a) => <Tag key={a} tone="navy">{ACTION_LABEL[a]}</Tag>)}
+    </span>
+  )
 }
 
 /** The concierge's view of who can see what (from lib/permissions.ts) and who is on each patient's care team. */
@@ -39,6 +44,24 @@ export function PermissionsPage() {
               </tr>
             </thead>
             <tbody>
+              <tr className="bg-panel">
+                <td className={`${td} whitespace-nowrap font-medium`}>Snapshot<span className="block text-[12px] font-normal text-muted">Beside the record</span></td>
+                {ROLES.map((r) => (
+                  <td key={r.id} className={`${td} text-[12px] text-muted`}>
+                    {r.id === 'concierge' ? 'Full record' : SNAPSHOT[r.id].map((f) => SNAPSHOT_LABEL[f]).join(', ')}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <td className={`${td} whitespace-nowrap font-medium`}>Whole record<span className="block text-[12px] font-normal text-muted">Not tied to a section</span></td>
+                {ROLES.map((r) => (
+                  <td key={r.id} className={td}>
+                    {r.id === 'concierge' ? <Tag tone="accent">Edit</Tag>
+                      : RECORD_ACTIONS[r.id]?.length ? <span className="flex flex-col items-start gap-1">{RECORD_ACTIONS[r.id]!.map((a) => <Tag key={a} tone="navy">{ACTION_LABEL[a]}</Tag>)}</span>
+                      : <span className="text-subtle">—</span>}
+                  </td>
+                ))}
+              </tr>
               {SECTIONS.map((s) => (
                 <tr key={s.id}>
                   <td className={`${td} whitespace-nowrap font-medium`}>{s.label}</td>

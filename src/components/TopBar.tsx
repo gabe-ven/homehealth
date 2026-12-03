@@ -1,6 +1,7 @@
 import { Bell, CalendarPlus, Check, ChevronDown, FlaskConical, RotateCcw, Search } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { roleById, ROLES } from '../lib/permissions'
+import { useSession } from '../store/Session'
 import { dueLabelOf, taskStatusOf } from '../lib/status'
 import { openTaskRows } from '../store/selectors'
 import { StatusDot } from './ui'
@@ -53,6 +54,7 @@ const initials = (name: string) => name.replace(/^Dr\. /, '').split(/[ ,]+/).sli
 /** Demo: act as any stakeholder. Each role sees only what the permissions config allows. */
 function RoleSwitcher() {
   const { state, setRole } = useAppStore()
+  const { session, signOut } = useSession()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -69,10 +71,11 @@ function RoleSwitcher() {
 
   return (
     <div ref={root} className="relative ml-1 border-l pl-4">
-      <button type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} title="Switch role (demo)"
+      <button type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} title="Demo: view as…"
         className="flex items-center gap-2.5 rounded-lg py-1 pl-1 pr-2 text-left hover:bg-panel">
         <span aria-hidden className="grid size-8 place-items-center rounded-full bg-d-blue-soft text-[12px] font-bold text-d-blue">{initials(me.person)}</span>
         <span className="hidden leading-tight lg:block">
+          <span className="block whitespace-nowrap text-[11px] font-medium text-subtle">Demo: view as…</span>
           <span className="block whitespace-nowrap text-sm font-medium">{me.person}</span>
           <span className="block whitespace-nowrap text-[12px] text-muted">{me.label}{me.id !== 'concierge' && ` · ${me.orgName}`}</span>
         </span>
@@ -82,7 +85,10 @@ function RoleSwitcher() {
         {open && (
           <motion.div role="menu" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.12 }}
             className="absolute right-0 top-12 z-40 w-80 rounded-md border bg-white p-1.5 shadow-[var(--shadow-float)]">
-            <p className="px-2.5 pb-1.5 pt-1 text-[12px] text-muted">View CareBridge as (demo)</p>
+            <div className="px-2.5 pb-2 pt-1">
+              <p className="text-sm font-semibold text-navy">Demo: view as…</p>
+              <p className="mt-0.5 text-[12px] text-muted">Demo only. In CareBridge, your role comes from your verified organization login and can't be changed.</p>
+            </div>
             {ROLES.map((r) => (
               <button key={r.id} type="button" role="menuitemradio" aria-checked={r.id === me.id}
                 onClick={() => { setRole(r.id); setOpen(false); navigate('/') }}
@@ -94,6 +100,10 @@ function RoleSwitcher() {
                 {r.id === me.id && <Check size={15} className="shrink-0 text-accent" aria-hidden />}
               </button>
             ))}
+            <div className="mt-1 flex items-center justify-between border-t px-2.5 pb-0.5 pt-2 text-[12px] text-muted">
+              <span className="truncate">{session?.method === 'demo' ? 'Demo user' : `Signed in as ${session?.email}`}</span>
+              <button type="button" onClick={() => { setOpen(false); navigate('/'); signOut() }} className="shrink-0 font-medium text-accent hover:underline">Sign out</button>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -160,7 +170,10 @@ function Notifications() {
       const t = state.tasks.find((x) => x.relatedId === m.id && !x.completedDate)
       return { key: `text:${m.id}`, title: `Urgent text: “${m.body}”`, sub: `${m.author} · ${p?.name ?? ''}`, to: `/patients/${m.patientId}/family`, status: t ? taskStatusOf(t, state.today) : 'due_soon' as const }
     }),
-    ...openTaskRows(state).filter((r) => r.status === 'overdue').map((r) => (
+    // Possible unauthorized lookups always show, overdue or not.
+    ...openTaskRows(state).filter((r) => r.task.relatedId?.startsWith('unusual-')).map((r) => (
+      { key: `unusual:${r.task.id}`, title: 'Possible unauthorized lookup', sub: `${r.patient.name} · ${dueLabelOf(r.task, state.today)}`, to: `/patients/${r.patient.id}/log`, status: 'overdue' as const })),
+    ...openTaskRows(state).filter((r) => r.status === 'overdue' && !r.task.relatedId?.startsWith('unusual-')).map((r) => (
       { key: `overdue:${r.task.id}`, title: r.task.title, sub: `${r.patient.name} · ${dueLabelOf(r.task, state.today)}`, to: `/patients/${r.patient.id}`, status: 'overdue' as const })),
   ]
   const seen = new Set(state.seenNotifications)
@@ -199,7 +212,7 @@ function Notifications() {
         {open && (
           <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.12 }}
             className="absolute right-0 top-10 z-40 w-80 rounded-xl border bg-white p-1.5 shadow-[var(--shadow-float)]">
-            <p className="px-2.5 pb-1.5 pt-1 text-[12px] font-semibold text-d-muted">Urgent texts and overdue tasks</p>
+            <p className="px-2.5 pb-1.5 pt-1 text-[12px] font-semibold text-d-muted">Urgent texts, access alerts and overdue tasks</p>
             {items.map((i) => (
               <Link key={i.key} to={i.to} onClick={() => setOpen(false)} className="flex items-start gap-2.5 rounded-lg px-2.5 py-2 hover:bg-d-bg">
                 <StatusDot status={i.status} className="mt-1.5" />

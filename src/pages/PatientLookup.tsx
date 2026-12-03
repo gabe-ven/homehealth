@@ -65,8 +65,19 @@ export function PatientLookup() {
         </p>
       </form>
 
-      <section aria-label="Demo IDs" className="mt-6 px-1">
-        <p className="mb-2 text-[12px] font-medium uppercase tracking-[0.04em] text-muted">Demo only · made-up IDs</p>
+      <section aria-label="How access works" className="mt-4 rounded-md border bg-white px-5 py-4">
+        <h2 className="text-sm font-semibold text-navy">How access works</h2>
+        <ol className="mt-1.5 grid gap-1 text-[13px] text-muted">
+          <li>1. You're signed in as a verified member of your organization.</li>
+          <li>2. Your organization must be on this patient's care team (or have the patient's consent).</li>
+          <li>3. You only see what your role needs. Every lookup is logged.</li>
+        </ol>
+      </section>
+
+      {/* Presenter helper, collapsed so the page itself never lists patients. */}
+      <details className="mt-6 px-1">
+        <summary className="cursor-pointer text-[12px] font-medium uppercase tracking-[0.04em] text-muted">Demo helper · made-up IDs</summary>
+        <div className="mt-2">
         <div className="grid gap-1.5">
           {samples.map(({ p, value }) => (
             <button key={p.id} type="button" onClick={() => { setId(value); setDob(p.dob!); setError(false) }}
@@ -78,7 +89,8 @@ export function PatientLookup() {
           ))}
         </div>
         <p className="mt-2 text-[12px] text-subtle">Fills the form. You'll only get in where {role.orgName} is on the patient's care team.</p>
-      </section>
+        </div>
+      </details>
     </div>
   )
 }

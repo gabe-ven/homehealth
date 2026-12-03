@@ -27,7 +27,7 @@ export function Layout() {
   return (
     <div className="grid min-h-screen grid-cols-[232px_minmax(0,1fr)]">
       <Sidebar />
-      <div className={`min-w-0 ${location.pathname === '/' ? 'bg-d-bg' : 'bg-white'}`}>
+      <div className={`min-w-0 ${location.pathname === '/' ? 'bg-d-bg' : location.pathname.startsWith('/view/') ? 'bg-[#F6F8FB]' : 'bg-white'}`}>
         <TopBar onOpenPalette={() => setPaletteOpen(true)} />
         <motion.main key={pageKey} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}
           className="mx-auto max-w-[1440px] px-8 pb-20 pt-8">
@@ -36,7 +36,8 @@ export function Layout() {
       </div>
       {/* The palette lists every patient, so only the concierge gets it. */}
       {state.currentRole === 'concierge' && <CommandPalette open={paletteOpen} setOpen={setPaletteOpen} />}
-      <DayChangeToast />
+      {/* Counts overdue tasks across every patient: concierge only. */}
+      {state.currentRole === 'concierge' && <DayChangeToast />}
     </div>
   )
 }

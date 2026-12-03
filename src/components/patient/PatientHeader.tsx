@@ -8,6 +8,7 @@ import { useAppStore } from '../../store/AppStore'
 import { daysSinceDischarge } from '../../store/selectors'
 import type { Patient } from '../../types'
 import { Button, Tag } from '../ui'
+import { CareTeamAccess } from './CareTeamAccess'
 
 export function PatientHeader({ patient, onAssist }: { patient: Patient; onAssist: () => void }) {
   const { state } = useAppStore()
@@ -54,6 +55,7 @@ export function PatientHeader({ patient, onAssist }: { patient: Patient; onAssis
       </dl>
 
       <PatientIds patient={patient} />
+      <CareTeamAccess patient={patient} />
     </div>
   )
 }

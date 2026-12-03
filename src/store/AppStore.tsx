@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, type ReactNode } from 'react'
 import { createSeedState } from '../data/seed'
-import { addDays, clockTime, formatShort } from '../lib/date'
+import { addDays, clockTime, formatShort, minutesBetween } from '../lib/date'
 import { HISTORY_DAYS, snapshotFor } from '../lib/history'
 import { triageMessage, URGENT_REPLY_HOURS } from '../lib/triage'
 import { parseFax, type FaxParseResult } from '../lib/faxParser'
@@ -9,7 +9,9 @@ import { pickDose, reconcile } from '../lib/medReconcile'
 import { activeStepIndex, stepDueDates } from '../lib/orders'
 import { isReferralComplete, referralTaskTitle } from '../lib/referral'
 import type { AccessLogEntry, AppState, CheckedMed, IdentifierKind, MedCheck, Order, ReferralPiece, RoleId } from '../types'
-import { actorFor, lookupPatient, type LookupResult } from '../lib/permissions'
+import {
+  actorFor, canDo, canOpenRecord, DOB_MISMATCH, lookupPatient, roleById, UNUSUAL_ATTEMPTS, UNUSUAL_WINDOW_MINUTES, type ActionId, type LookupResult,
+} from '../lib/permissions'
 import { cryptoAvailable, sealChain, type Seal } from '../lib/hashChain'
 
 const STORAGE_KEY = 'carebridge.state'
@@ -18,7 +20,7 @@ export const CURRENT_USER = actorFor('concierge')
 /** Who is acting right now: person, role and organization. */
 const actorOf = (state: AppState) => actorFor(state.currentRole)
 
-type Action =
+export type Action =
   | { type: 'completeTask'; taskId: string }
   | { type: 'reopenTask'; taskId: string }
   | { type: 'setReferralPiece'; referralId: string; piece: ReferralPiece; value: string }
@@ -49,7 +51,9 @@ type Action =
   | { type: 'setVendorStatus'; orderId: string; status: string }
   | { type: 'confirmDelivery'; orderId: string }
   | { type: 'decideApproval'; approvalId: string; approve: boolean; reason: string }
+  | { type: 'markFirstVisit'; patientId: string }
   | { type: 'checkMed'; patientId: string; groupKey: string; title: string; status: MedCheck['status']; note: string }
+  | { type: 'messageConcierge'; patientId: string; body: string }
   | { type: 'markNotificationsSeen'; keys: string[] }
   | { type: 'advanceDay' }
   | { type: 'reset' }
@@ -75,13 +79,46 @@ function withAccess(state: AppState, patientId: string, organizationId: string, 
   if (current?.active === active) return state
   const at = `${state.today}T${nowTime()}`
   const org = state.organizations.find((o) => o.id === organizationId)?.name ?? organizationId
-  const entry = { patientId, organizationId, active, changedAt: at, note }
+  const entry = {
+    patientId, organizationId, active, changedAt: at, note,
+    since: active ? at : current?.since ?? null,
+    endedAt: active ? null : at,
+  }
   return {
     ...state,
     careAccess: current
       ? state.careAccess.map((a) => (a === current ? entry : a))
       : [...state.careAccess, entry],
     accessLog: [...state.accessLog, logEntry(state, patientId, `${active ? 'Granted' : 'Removed'} record access: ${org}`, note, actor)],
+  }
+}
+
+/**
+ * Unusual access: 3 wrong dates of birth for the same patient within an hour (by anyone) opens an urgent task
+ * for the concierge and a log entry. One open flag per patient at a time.
+ */
+function flagUnusualAccess(state: AppState, patientId: string): AppState {
+  const now = `${state.today}T${nowTime()}`
+  const misses = state.accessLog.filter((e) => e.patientId === patientId && e.reason.startsWith(DOB_MISMATCH)
+    && minutesBetween(e.at, now) >= 0 && minutesBetween(e.at, now) <= UNUSUAL_WINDOW_MINUTES)
+  const relatedId = `unusual-${patientId}`
+  if (misses.length < UNUSUAL_ATTEMPTS || state.tasks.some((t) => t.relatedId === relatedId && !t.completedDate)) return state
+  const patient = state.patients.find((p) => p.id === patientId)!
+  const who = [...new Set(misses.map((e) => e.actor.split(' (')[0]))].join('; ')
+  const orgId = roleById(state.currentRole).organizationId ?? 'org-hospital'
+  // Due within 2 hours: shows as urgent in Today and in the bell.
+  const [h, m] = nowTime().split(':').map(Number)
+  const mins = h * 60 + m + 120
+  const dueDate = mins >= 1440 ? addDays(state.today, 1) : state.today
+  const dueAt = `${dueDate}T${String(Math.floor((mins % 1440) / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`
+  return {
+    ...state,
+    tasks: [...state.tasks, {
+      id: newId('t'), patientId, title: `Possible unauthorized lookup: ${misses.length} wrong dates of birth for ${patient.name} within an hour (${who})`,
+      organizationId: orgId, owner: 'Maria Lopez', dueDate, dueAt, createdDate: state.today, completedDate: null, relatedId,
+    }],
+    accessLog: [...state.accessLog, logEntry(state, patientId, 'Flagged possible unauthorized lookup',
+      `${misses.length} failed date-of-birth attempts within ${UNUSUAL_WINDOW_MINUTES} minutes by ${who}; urgent task sent to the concierge`, 'CareBridge security')],
   }
 }
 
@@ -405,10 +442,15 @@ function reducer(state: AppState, action: Action): AppState {
           id, name: input.name.trim(), age: input.age, condition: input.condition.trim(), dischargeDate: created,
           caregiver: input.caregiver.trim(), conciergeName: 'Maria Lopez', organizationIds: [...shared, familyOrg.id],
           cbId: nextCbId(state.patients), dob: input.dob ?? null, identifiers: [], address: '', familyConsent: false,
+          care: {
+            dischargeUnit: 'Not recorded', attending: 'Not recorded', allergies: 'Not recorded', prescriber: 'Not recorded',
+            plan: { name: 'Not recorded', coverage: 'Not recorded' }, deliveryContact: null, firstVisitAt: null,
+          },
         }],
         // The hospital and pharmacy have work from day one; the family gets access once consent is on file.
         careAccess: [...state.careAccess, ...['org-hospital', 'org-pharmacy', familyOrg.id].map((organizationId) => ({
           patientId: id, organizationId, active: true, changedAt: `${state.today}T${nowTime()}`, note: 'On the care team since intake',
+          since: `${state.today}T${nowTime()}`, endedAt: null,
         }))],
         referrals: [...state.referrals, {
           id: refId, patientId: id, fromOrganizationId: 'org-hospital', toOrganizationId: 'org-home-health', createdDate: created,
@@ -498,11 +540,12 @@ function reducer(state: AppState, action: Action): AppState {
       const entry = logEntry(state, result.patient?.id ?? '', result.ok ? `Looked up patient by ${result.via}: opened record` : 'Patient lookup: no patient found or not authorized',
         result.ok ? 'ID and date of birth matched; on the care team' : `${result.why} (entered “${action.enteredId.trim().slice(0, 24)}”)`, undefined, 'view')
       const mine = state.unlocked[role] ?? []
-      return {
+      const next: AppState = {
         ...state,
         accessLog: [...state.accessLog, entry],
         unlocked: result.ok && !mine.includes(result.patient.id) ? { ...state.unlocked, [role]: [...mine, result.patient.id] } : state.unlocked,
       }
+      return !result.ok && result.patient && result.why === DOB_MISMATCH ? flagUnusualAccess(next, result.patient.id) : next
     }
 
     case 'setCareAccess':
@@ -542,10 +585,10 @@ function reducer(state: AppState, action: Action): AppState {
           steps: o.steps.map((s, j) => (j === i ? { ...s, declinedAt: at, declineReason: reason } : s)),
           events: [...o.events, { at, text: `Family doctor declined to sign: “${reason}”.` }],
         })),
-        // The doctor answered, so their signature task closes; the agency now has to revise the order.
+        // The doctor answered, so their signature task closes; the concierge follows up. Signing later closes it.
         tasks: [...closeTasks(state, step.id), {
-          id: newId('t'), patientId: order.patientId, title: `Revise ${order.item.toLowerCase()} order: doctor declined (“${reason}”)`,
-          organizationId: 'org-home-health', owner: 'Home health RN', dueDate: addDays(state.today, 2),
+          id: newId('t'), patientId: order.patientId, title: `Doctor declined to sign ${order.item.toLowerCase()} order (“${reason}”): follow up`,
+          organizationId: 'org-family-doctor', owner: 'Maria Lopez', dueDate: addDays(state.today, 1),
           createdDate: state.today, completedDate: null, relatedId: step.id,
         }],
         accessLog: [...state.accessLog, logEntry(state, order.patientId, `Declined to sign ${order.item.toLowerCase()} order`, reason)],
@@ -583,7 +626,8 @@ function reducer(state: AppState, action: Action): AppState {
     case 'decideApproval': {
       const apr = state.approvals.find((a) => a.id === action.approvalId)
       const reason = action.reason.trim()
-      if (!apr || apr.status !== 'pending' || (!action.approve && !reason)) return state
+      // Both decisions need a reason on record.
+      if (!apr || apr.status !== 'pending' || !reason) return state
       const at = `${state.today}T${nowTime()}`
       const order = apr.orderStepId ? state.orders.find((o) => o.steps.some((s) => s.id === apr.orderStepId)) : undefined
       // An approval that belongs to an order can be decided only once it's the insurer's turn.
@@ -601,8 +645,8 @@ function reducer(state: AppState, action: Action): AppState {
           ...next,
           orders: order ? next.orders.map((o) => (o.id !== order.id ? o : { ...o, events: [...o.events, { at, text: `Insurance plan denied approval: “${reason}”.` }] })) : next.orders,
           tasks: [...closeTasks(next, relatedId), {
-            id: newId('t'), patientId: apr.patientId, title: `Resubmit or appeal: ${apr.item.toLowerCase()} (denied: “${reason}”)`,
-            organizationId: 'org-home-health', owner: 'Intake coordinator', dueDate: addDays(state.today, 2),
+            id: newId('t'), patientId: apr.patientId, title: `Insurance denied ${apr.item.toLowerCase()} (“${reason}”): appeal or resubmit`,
+            organizationId: 'org-insurance', owner: 'Maria Lopez', dueDate: addDays(state.today, 1),
             createdDate: state.today, completedDate: null,
           }],
         }
@@ -610,7 +654,21 @@ function reducer(state: AppState, action: Action): AppState {
       return {
         ...next,
         accessLog: [...next.accessLog, logEntry(state, apr.patientId, `${action.approve ? 'Approved' : 'Denied'}: ${apr.item.toLowerCase()}`,
-          reason || 'Meets coverage criteria')],
+          reason)],
+      }
+    }
+
+    case 'markFirstVisit': {
+      const p = state.patients.find((x) => x.id === action.patientId)
+      if (!p || p.care.firstVisitAt) return state
+      const at = `${state.today}T${nowTime()}`
+      return {
+        ...state,
+        patients: state.patients.map((x) => (x.id === p.id ? { ...x, care: { ...x.care, firstVisitAt: at } } : x)),
+        visits: state.visits.map((v) => (v.patientId === p.id && v.first && !v.completedAt ? { ...v, completedAt: at } : v)),
+        // Closes the first-visit task, so Today and the Handoff Map show it done.
+        tasks: closeTasks(state, `firstvisit-${p.id}`),
+        accessLog: [...state.accessLog, logEntry(state, p.id, 'Completed first home health visit', 'Due 48 hours after discharge')],
       }
     }
 
@@ -642,6 +700,23 @@ function reducer(state: AppState, action: Action): AppState {
         }
       }
       return next
+    }
+
+    case 'messageConcierge': {
+      // A stakeholder's note becomes a task in the concierge's Today, under their organization.
+      const body = action.body.trim()
+      const r = roleById(state.currentRole)
+      if (!body || !r.organizationId) return state
+      const snippet = body.length > 60 ? `${body.slice(0, 57)}…` : body
+      return {
+        ...state,
+        tasks: [...state.tasks, {
+          id: newId('t'), patientId: action.patientId, title: `Message from ${r.person} (${r.orgName}): “${snippet}”`,
+          organizationId: r.organizationId, owner: 'Maria Lopez', dueDate: addDays(state.today, 1),
+          createdDate: state.today, completedDate: null,
+        }],
+        accessLog: [...state.accessLog, logEntry(state, action.patientId, 'Messaged the concierge', snippet)],
+      }
     }
 
     case 'markNotificationsSeen': {
@@ -682,7 +757,47 @@ function syncReferralTasks(state: AppState): AppState {
   return changed ? { ...state, tasks } : state
 }
 
+/**
+ * The permissions config decides what each role may change, here as well as in the UI:
+ * an action a role isn't granted, or on a patient it can't open, does nothing.
+ */
+const GATE: Partial<Record<Action['type'], ActionId>> = {
+  setReferralPiece: 'editReferral', importFax: 'editReferral', linkFax: 'editReferral', createPatientFromFax: 'editReferral', sendReferral: 'editReferral',
+  mergeMedList: 'markMedsChecked', checkMed: 'confirmMeds', completeTask: 'completeAgencyTasks', markFirstVisit: 'markFirstVisit',
+  signOrder: 'signOrders', declineOrder: 'signOrders', setVendorStatus: 'updateDelivery', confirmDelivery: 'updateDelivery',
+  decideApproval: 'decideApprovals', sendFamilyMessage: 'textConcierge', messageConcierge: 'messageConcierge',
+}
+/** Open to every role: switching role, looking up, logging views, sealing the log, and the demo controls. */
+const UNGATED = new Set<Action['type']>(['setRole', 'recordLookup', 'logView', 'sealLog', 'markNotificationsSeen', 'advanceDay', 'reset'])
+
+function patientOf(state: AppState, a: Action): string | null {
+  if ('patientId' in a && typeof a.patientId === 'string') return a.patientId
+  if ('referralId' in a) return state.referrals.find((r) => r.id === a.referralId)?.patientId ?? null
+  if ('orderId' in a) return state.orders.find((o) => o.id === a.orderId)?.patientId ?? null
+  if ('approvalId' in a) return state.approvals.find((x) => x.id === a.approvalId)?.patientId ?? null
+  if ('taskId' in a) return state.tasks.find((t) => t.id === a.taskId)?.patientId ?? null
+  return null
+}
+
+/** Exported for scripts/check-permissions.tsx. */
+export function allowed(state: AppState, action: Action): boolean {
+  const role = state.currentRole
+  if (role === 'concierge' || UNGATED.has(action.type)) return true
+  const needed = GATE[action.type]
+  if (!needed || !canDo(role, needed)) return false
+  // A fax that isn't linked yet has no patient; the hospital may still match it.
+  const pid = patientOf(state, action)
+  const patient = pid ? state.patients.find((p) => p.id === pid) : null
+  if (pid && (!patient || !canOpenRecord(state, role, patient))) return false
+  // Nurses complete only their own agency's tasks.
+  if (action.type === 'completeTask') {
+    return state.tasks.find((t) => t.id === action.taskId)?.organizationId === roleById(role).organizationId
+  }
+  return true
+}
+
 function chainOrdered(state: AppState, action: Action): AppState {
+  if (!allowed(state, action)) return state
   const next = syncReferralTasks(reducer(state, action))
   if (action.type === 'reset' || next.accessLog === state.accessLog) return next
   const before = new Set(state.accessLog.map((e) => e.id))
@@ -696,7 +811,7 @@ function load(): AppState {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (raw) {
       const parsed = JSON.parse(raw) as AppState
-      if (parsed?.version === 13 && Array.isArray(parsed.tasks)) return parsed
+      if (parsed?.version === 15 && Array.isArray(parsed.tasks)) return parsed
     }
   } catch {
     // Storage blocked or corrupt: fall back to fresh demo data.
@@ -725,6 +840,7 @@ interface Store {
   confirmDelivery: (orderId: string) => void
   decideApproval: (approvalId: string, approve: boolean, reason: string) => void
   checkMed: (patientId: string, groupKey: string, title: string, status: MedCheck['status'], note: string) => void
+  markFirstVisit: (patientId: string) => void
   sendReferral: (referralId: string) => void
   addMedication: (patientId: string, name: string, dose: string) => void
   removeMedication: (medicationId: string) => void
@@ -732,6 +848,7 @@ interface Store {
   completeOrderStep: (orderId: string) => void
   escalateOrderStep: (orderId: string) => void
   sendFamilyMessage: (patientId: string, body: string) => void
+  messageConcierge: (patientId: string, body: string) => void
   replyToFamily: (patientId: string, body: string) => void
   logView: (patientId: string, action: string, actor?: string) => void
   tamperLog: (patientId?: string) => void
@@ -797,6 +914,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     confirmDelivery: (orderId) => dispatch({ type: 'confirmDelivery', orderId }),
     decideApproval: (approvalId, approve, reason) => dispatch({ type: 'decideApproval', approvalId, approve, reason }),
     checkMed: (patientId, groupKey, title, status, note) => dispatch({ type: 'checkMed', patientId, groupKey, title, status, note }),
+    markFirstVisit: (patientId) => dispatch({ type: 'markFirstVisit', patientId }),
     sendReferral: (referralId) => dispatch({ type: 'sendReferral', referralId }),
     addMedication: (patientId, name, dose) => dispatch({ type: 'addMedication', patientId, name, dose }),
     removeMedication: (medicationId) => dispatch({ type: 'removeMedication', medicationId }),
@@ -804,6 +922,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     completeOrderStep: (orderId) => dispatch({ type: 'completeOrderStep', orderId }),
     escalateOrderStep: (orderId) => dispatch({ type: 'escalateOrderStep', orderId }),
     sendFamilyMessage: (patientId, body) => dispatch({ type: 'sendFamilyMessage', patientId, body }),
+    messageConcierge: (patientId, body) => dispatch({ type: 'messageConcierge', patientId, body }),
     replyToFamily: (patientId, body) => dispatch({ type: 'replyToFamily', patientId, body }),
     logView: (patientId, action, actor = actorFor(state.currentRole)) => dispatch({ type: 'logView', patientId, action, actor }),
     tamperLog: (patientId) => dispatch({ type: 'tamperLog', patientId }),

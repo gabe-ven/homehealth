@@ -1,14 +1,16 @@
 import { Link } from 'react-router-dom'
 import { formatDateTime, formatLong, formatShort } from '../../lib/date'
 import { activeStepIndex, stepViews, type StepView } from '../../lib/orders'
+import { canDo } from '../../lib/permissions'
 import { dueLabel } from '../../lib/status'
 import { useAppStore } from '../../store/AppStore'
 import type { Order, OrderStep, Patient } from '../../types'
 import { Button, Placeholder, StatusLabel, Tag } from '../ui'
 
-/** readOnly: shown to roles that may see orders but not move them (e.g. the home health nurse). */
-export function OrdersTab({ patient, readOnly = false }: { patient: Patient; readOnly?: boolean }) {
+/** Moving or escalating an order is concierge work; every other role that can see orders sees them read-only. */
+export function OrdersTab({ patient }: { patient: Patient }) {
   const { state } = useAppStore()
+  const readOnly = !canDo(state.currentRole, 'manageWorkspace')
   const orders = state.orders.filter((o) => o.patientId === patient.id)
   if (!orders.length) {
     return <Placeholder title="No equipment orders">This patient has no equipment orders yet.</Placeholder>
