@@ -63,13 +63,14 @@ export function FamilyAppPage() {
         }
       />
 
-      <div className="grid items-start gap-10 lg:grid-cols-[375px_minmax(0,1fr)]">
+      <div className="grid items-start gap-6 sm:gap-10 lg:grid-cols-[375px_minmax(0,1fr)]">
         <div className="mx-auto w-[375px] max-w-full">
           {/* Device frame */}
-          <div className="rounded-[52px] bg-[#111827] p-3">
-            <div className="relative flex h-[720px] flex-col overflow-hidden rounded-[40px] bg-white">
-              <div aria-hidden className="absolute left-1/2 top-2.5 z-10 h-7 w-28 -translate-x-1/2 rounded-full bg-black" />
-              <div className="flex h-12 items-end justify-between px-7 pb-1 text-[13px] font-semibold">
+          <div className="sm:rounded-[52px] sm:bg-[#111827] sm:p-3">
+            {/* On a real phone, drop the device frame: the page already is the phone. */}
+            <div className="relative flex h-[75dvh] min-h-[480px] flex-col overflow-hidden rounded-2xl border bg-white sm:h-[720px] sm:rounded-[40px] sm:border-0">
+              <div aria-hidden className="absolute left-1/2 top-2.5 z-10 hidden h-7 w-28 -translate-x-1/2 rounded-full bg-black sm:block" />
+              <div className="hidden h-12 items-end justify-between px-7 pb-1 text-[13px] font-semibold sm:flex">
                 <span className="num">{formatTime(clockTime())}</span>
                 <span className="flex items-center gap-1" aria-hidden><Signal size={14} /><Wifi size={14} /><BatteryFull size={18} /></span>
               </div>
@@ -170,8 +171,8 @@ function Inbox() {
           const waited = responseMinutes(m)
           return (
             <li key={m.id} className="border-b last:border-b-0">
-              <Link to={`/patients/${m.patientId}/family`} className="grid h-14 grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-3 px-4 hover:bg-panel">
-                <span>{m.triage && <Tag tone={TRIAGE_TONE[m.triage]}>{TRIAGE_LABEL[m.triage]}</Tag>}</span>
+              <Link to={`/patients/${m.patientId}/family`} className="grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-2 hover:bg-panel sm:grid-cols-[96px_minmax(0,1fr)_auto]">
+                <span className="hidden sm:block">{m.triage && <Tag tone={TRIAGE_TONE[m.triage]}>{TRIAGE_LABEL[m.triage]}</Tag>}</span>
                 <span className="min-w-0">
                   <span className="block truncate text-sm" title={m.body}><span className="font-medium">{m.author}</span> <span className="text-muted">· {patient?.name}</span></span>
                   <span className="block truncate text-[13px] text-muted" title={m.body}>{m.body}</span>

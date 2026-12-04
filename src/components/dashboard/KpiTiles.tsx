@@ -27,11 +27,11 @@ export function KpiTiles({ onFilter }: { onFilter: (f: 'all' | 'overdue') => voi
   ]
 
   return (
-    <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
+    <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-6">
       {kpis.map(({ label, value, color, icon: Icon, onClick, hint }) => (
         <button key={label} type="button" onClick={onClick} title={hint}
-          className="card flex h-24 min-w-0 items-center gap-3 px-4 text-left transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-card)]">
-          <span className="grid size-11 shrink-0 place-items-center rounded-xl" style={{ background: `${color}17`, color }}>
+          className="card flex h-24 min-w-0 items-center gap-2.5 px-3 text-left sm:gap-3 sm:px-4 transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-card)]">
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl sm:size-11" style={{ background: `${color}17`, color }}>
             <Icon size={21} strokeWidth={2} aria-hidden />
           </span>
           <span className="min-w-0">

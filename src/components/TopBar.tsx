@@ -1,4 +1,5 @@
-import { Bell, CalendarPlus, Check, ChevronDown, FlaskConical, LogOut, RotateCcw, Search } from 'lucide-react'
+import { Bell, CalendarPlus, Check, ChevronDown, FlaskConical, LogOut, Menu, RotateCcw, Search } from 'lucide-react'
+import { Logo } from './Logo'
 import { Link, useNavigate } from 'react-router-dom'
 import { conciergeById, roleById, ROLES } from '../lib/permissions'
 import { useSession } from '../store/Session'
@@ -15,15 +16,18 @@ import { Kbd } from './ui'
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
-export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
+export function TopBar({ onOpenPalette, onOpenNav }: { onOpenPalette: () => void; onOpenNav: () => void }) {
   const { query, setQuery } = useSearch()
   const { state } = useAppStore()
   const concierge = state.currentRole === 'concierge'
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b bg-white/90 px-6 backdrop-blur-sm xl:px-8">
+    <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b bg-white/90 px-3 backdrop-blur-sm sm:gap-3 sm:px-6 xl:px-8">
+      <button type="button" onClick={onOpenNav} aria-label="Open menu"
+        className="grid size-9 shrink-0 place-items-center rounded-lg text-d-navy hover:bg-panel lg:hidden"><Menu size={20} aria-hidden /></button>
+      <Link to="/" className={`shrink-0 lg:hidden ${concierge ? 'hidden sm:block' : ''}`} aria-label="Home"><Logo size={22} /></Link>
       {concierge && <>
-      <label className="relative min-w-40 flex-1 max-w-sm">
+      <label className="relative hidden min-w-40 max-w-sm flex-1 md:block">
         <span className="sr-only">Search</span>
         <Search size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-subtle" aria-hidden />
         <input
@@ -34,12 +38,13 @@ export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
       </label>
       <button type="button" onClick={onOpenPalette}
         aria-label="Jump to (command palette)"
-        className="inline-flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-md border bg-white px-2.5 text-sm text-muted hover:text-ink">
-        <span className="hidden lg:inline">Jump to…</span><span className="flex gap-0.5"><Kbd>{isMac ? '⌘' : 'Ctrl'}</Kbd><Kbd>K</Kbd></span>
+        className="hidden h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-md border bg-white px-2.5 text-sm text-muted hover:text-ink md:inline-flex">
+        <Search size={15} className="md:hidden" aria-hidden /><span className="md:hidden">Search</span>
+        <span className="hidden lg:inline">Jump to…</span><span className="hidden gap-0.5 md:flex"><Kbd>{isMac ? '⌘' : 'Ctrl'}</Kbd><Kbd>K</Kbd></span>
       </button>
       </>}
 
-      <div className="ml-auto flex shrink-0 items-center gap-3">
+      <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
         <span className="hidden whitespace-nowrap rounded-full bg-panel px-2.5 py-0.5 text-[12px] font-medium text-muted ring-1 ring-line md:inline">Prototype</span>
         <DemoMenu />
         {concierge && <Notifications />}
@@ -78,7 +83,7 @@ function UserMenu() {
   }, [open])
 
   return (
-    <div ref={root} className="relative ml-1 border-l pl-4">
+    <div ref={root} className="relative sm:ml-1 sm:border-l sm:pl-4">
       <button type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} aria-label={`Signed in as ${person}. User menu`}
         className="flex items-center gap-2.5 rounded-lg py-1 pl-1 pr-2 text-left hover:bg-panel">
         <span aria-hidden className="grid size-8 place-items-center rounded-full bg-d-blue-soft text-[12px] font-bold text-d-blue">{initials(person)}</span>
@@ -86,12 +91,12 @@ function UserMenu() {
           <span className="block whitespace-nowrap text-sm font-medium">{person}</span>
           <span className="block whitespace-nowrap text-[12px] text-muted">{concierge ? 'Concierge · CareBridge' : `${role.label} · ${role.orgName}`}</span>
         </span>
-        <ChevronDown size={14} className="text-subtle" aria-hidden />
+        <ChevronDown size={14} className="hidden text-subtle sm:block" aria-hidden />
       </button>
       <AnimatePresence>
         {open && (
           <motion.div role="menu" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.12 }}
-            className="absolute right-0 top-12 z-40 w-80 rounded-md border bg-white p-1.5 shadow-[var(--shadow-float)]">
+            className="absolute right-0 top-12 z-40 w-80 max-w-[calc(100vw-1.5rem)] rounded-md border bg-white p-1.5 shadow-[var(--shadow-float)]">
             <div className="px-2.5 pb-2 pt-1">
               <p className="text-sm font-semibold text-navy">{person}</p>
               <p className="text-[12px] text-muted">{concierge ? 'Concierge · CareBridge' : `${role.label} · ${role.orgName}`}</p>
@@ -155,14 +160,14 @@ function DemoMenu() {
       <button type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}
         className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border bg-white px-2.5 text-sm text-ink hover:bg-panel">
         <FlaskConical size={15} strokeWidth={1.75} aria-hidden />
-        Demo
+        <span className="hidden sm:inline">Demo</span>
         <span className="hidden text-[12px] tabular-nums text-muted xl:inline">· {formatLong(state.today).replace(/, \d{4}$/, '')}</span>
         <ChevronDown size={14} className="text-subtle" aria-hidden />
       </button>
       <AnimatePresence>
         {open && (
           <motion.div role="menu" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.12 }}
-            className="absolute right-0 top-10 z-40 w-64 rounded-md border bg-white p-1.5 shadow-[var(--shadow-float)]">
+            className="absolute right-0 top-10 z-40 w-64 max-w-[calc(100vw-1.5rem)] rounded-md border bg-white p-1.5 shadow-[var(--shadow-float)]">
             <div className="px-2.5 pb-2 pt-1.5">
               <p className="text-[12px] text-muted">App date</p>
               <p className="num font-medium">{formatLong(state.today)}</p>
@@ -237,7 +242,7 @@ function Notifications() {
       <AnimatePresence>
         {open && (
           <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.12 }}
-            className="absolute right-0 top-10 z-40 w-80 rounded-xl border bg-white p-1.5 shadow-[var(--shadow-float)]">
+            className="fixed inset-x-3 top-14 z-40 rounded-xl border sm:absolute sm:inset-x-auto sm:right-0 sm:top-10 sm:w-80 bg-white p-1.5 shadow-[var(--shadow-float)]">
             <p className="px-2.5 pb-1.5 pt-1 text-[12px] font-semibold text-d-muted">Urgent texts, access alerts and overdue tasks</p>
             {items.map((i) => (
               <Link key={i.key} to={i.to} onClick={() => setOpen(false)} className="flex items-start gap-2.5 rounded-lg px-2.5 py-2 hover:bg-d-bg">

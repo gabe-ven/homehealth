@@ -108,8 +108,8 @@ function OpenTasksCard({ filter, setFilter }: { filter: Filter; setFilter: (f: F
   const th = 'h-9 border-b border-[#EEF1F6] px-3 text-left text-[11.5px] font-semibold uppercase tracking-[0.04em] text-d-muted'
 
   return (
-    <DashCard aria-label="All open tasks" className="px-0 pb-2">
-      <div className="px-6">
+    <DashCard aria-label="All open tasks" className="!px-0 pb-2">
+      <div className="px-4 sm:px-6">
         <CardTitle right={<span className="text-[12px] text-d-muted">Overdue first · <AnimatedNumber value={searched.length} /> open</span>}>All open tasks</CardTitle>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <div role="radiogroup" aria-label="Filter by status" className="flex flex-wrap gap-2">
@@ -139,7 +139,7 @@ function OpenTasksCard({ filter, setFilter }: { filter: Filter; setFilter: (f: F
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full table-fixed border-collapse text-sm">
+        <table className="w-full min-w-[760px] table-fixed border-collapse text-sm">
           <colgroup>
             <col className="w-14" />
             {showPatient && <col className="w-[17%]" />}

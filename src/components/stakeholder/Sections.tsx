@@ -519,7 +519,7 @@ function vendorIndex(step: OrderStep): number {
 function Stepper({ step }: { step: OrderStep }) {
   const at = vendorIndex(step)
   return (
-    <ol className="grid grid-cols-4 gap-2" aria-label="Delivery status">
+    <ol className="grid grid-cols-2 gap-x-2 gap-y-3 sm:grid-cols-4" aria-label="Delivery status">
       {VENDOR_STEPS.map((s, i) => {
         const date = step.vendorDates?.[s] ?? (s === 'Delivered' ? step.completedDate : s === 'Ordered' ? step.startedDate : null)
         return (

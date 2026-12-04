@@ -116,8 +116,8 @@ export function StuckDonut() {
     <DashCard aria-label="Where tasks are stuck" className="flex flex-col">
       <CardTitle>Where tasks are stuck</CardTitle>
       {data.length ? (
-        <div className="grid flex-1 grid-cols-[132px_minmax(0,1fr)] items-center gap-4" title="Open tasks by organization">
-          <div className="relative size-[132px]">
+        <div className="grid flex-1 grid-cols-[112px_minmax(0,1fr)] items-center gap-3 sm:grid-cols-[132px_minmax(0,1fr)] sm:gap-4" title="Open tasks by organization">
+          <div className="relative size-[112px] sm:size-[132px]">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie data={data} dataKey="value" nameKey="name" innerRadius={44} outerRadius={64} paddingAngle={2} stroke="none" isAnimationActive={false}>

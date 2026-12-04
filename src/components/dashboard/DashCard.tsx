@@ -6,7 +6,7 @@ export function DashCard({ children, className = '', as: Tag = 'section', ...res
 } & { 'aria-label'?: string }) {
   return (
     <Tag
-      className={`card min-w-0 p-6 transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-card)] motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${className}`}
+      className={`card min-w-0 p-4 sm:p-6 transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-card)] motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${className}`}
       {...rest}
     >
       {children}

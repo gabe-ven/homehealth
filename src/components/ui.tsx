@@ -46,8 +46,8 @@ export function Button({ variant = 'secondary', className = '', ...props }: Butt
 
 export function PageHeader({ title, meta, actions }: { title: string; meta?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-      <div>
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-4 sm:mb-8">
+      <div className="min-w-0">
         <h1 className="text-2xl font-semibold tracking-tight text-navy">{title}</h1>
         {meta && <p className="mt-1 text-sm text-muted">{meta}</p>}
       </div>
@@ -72,7 +72,7 @@ export function Card({ title, sub, actions, children, className = '', ...rest }:
   return (
     <section className={`card overflow-hidden ${className}`} {...rest}>
       {title && (
-        <header className="flex items-start justify-between gap-4 border-b px-4 py-3">
+        <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 border-b px-4 py-3">
           <div className="min-w-0">
             <h2 className="text-sm font-semibold text-navy">{title}</h2>
             {sub && <p className="text-sm text-muted">{sub}</p>}

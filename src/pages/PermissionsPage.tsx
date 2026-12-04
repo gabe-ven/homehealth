@@ -134,7 +134,7 @@ export function PermissionsPage() {
       <Card title="Recent lookups" sub="Every lookup by every role, found or not. The person looking up sees the same message either way; the reason is kept here.">
         <ul>
           {lookups.map((e) => (
-            <li key={e.id} className="grid grid-cols-[9rem_minmax(0,1fr)_auto] items-start gap-3 border-b px-4 py-2 text-sm last:border-b-0">
+            <li key={e.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-0.5 border-b px-4 py-2 text-sm last:border-b-0 sm:grid-cols-[9rem_minmax(0,1fr)_auto]">
               <span className="num text-[12px] text-muted">{formatShort(e.at.slice(0, 10))} · {formatTime(e.at.slice(11))}</span>
               <span className="min-w-0">
                 <span className="font-medium">{e.actor}</span>

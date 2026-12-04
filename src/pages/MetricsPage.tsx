@@ -65,7 +65,7 @@ export function MetricsPage() {
 
       <div className="mt-10 grid items-start gap-6 xl:grid-cols-2">
         <Card title="Overdue right now" aria-label="Overdue tasks">
-          <table className={`${TABLE} table-fixed`}>
+          <div className="overflow-x-auto"><table className={`${TABLE} min-w-[560px] table-fixed`}>
             <colgroup><col className="w-[24%]" /><col /><col className="w-[22%]" /><col className="w-[140px]" /></colgroup>
             <thead><tr><th className={TH}>Patient</th><th className={TH}>Task</th><th className={TH}>Organization</th><th className={TH}>Overdue</th></tr></thead>
             <tbody>
@@ -81,11 +81,11 @@ export function MetricsPage() {
               ))}
               {!overdueRows.length && <tr><td colSpan={4} className="px-4 py-8 text-center text-muted">Nothing is overdue.</td></tr>}
             </tbody>
-          </table>
+          </table></div>
         </Card>
 
         <Card title="By patient" aria-label="By patient">
-          <table className={`${TABLE} table-fixed`}>
+          <div className="overflow-x-auto"><table className={`${TABLE} min-w-[560px] table-fixed`}>
             <colgroup><col className="w-[24%]" /><col className="w-[10%]" /><col className="w-[14%]" /><col className="w-[16%]" /><col className="w-[18%]" /><col /></colgroup>
             <thead><tr><th className={TH}>Patient</th><th className={TH}>Open</th><th className={TH}>Overdue</th><th className={TH}>Referral</th><th className={TH}>Med list</th><th className={TH}>Texts</th></tr></thead>
             <tbody>
@@ -106,7 +106,7 @@ export function MetricsPage() {
                 )
               })}
             </tbody>
-          </table>
+          </table></div>
         </Card>
       </div>
     </>

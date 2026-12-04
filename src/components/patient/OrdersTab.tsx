@@ -68,7 +68,7 @@ function OrderCard({ order, readOnly }: { order: Order; readOnly: boolean }) {
         <h3 className="bg-panel px-4 py-1.5 text-xs font-semibold text-navy">Order history</h3>
         <ul className="px-4">
           {[...order.events].reverse().map((e, i) => (
-            <li key={i} className="grid grid-cols-[14rem_minmax(0,1fr)] gap-4 border-b py-2 text-sm last:border-b-0">
+            <li key={i} className="grid gap-0.5 border-b py-2 text-sm last:border-b-0 sm:grid-cols-[14rem_minmax(0,1fr)] sm:gap-4">
               <span className="num text-muted">{formatDateTime(e.at)}</span>
               <span>{e.text}</span>
             </li>

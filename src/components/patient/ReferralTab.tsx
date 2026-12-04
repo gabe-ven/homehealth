@@ -237,7 +237,7 @@ function MatchPatientStep({ patient, inbox, onClose }: { patient: Patient; inbox
       </div>
 
       {match.checks.length > 0 && (
-        <table className="w-full border-collapse text-sm">
+        <div className="overflow-x-auto"><table className="w-full min-w-[480px] border-collapse text-sm">
           <thead>
             <tr className="text-left text-[12px] text-muted">
               <th className="border-b px-4 py-2 font-medium">Compared</th>
@@ -259,7 +259,7 @@ function MatchPatientStep({ patient, inbox, onClose }: { patient: Patient; inbox
               )
             })}
           </tbody>
-        </table>
+        </table></div>
       )}
 
       {other && (
